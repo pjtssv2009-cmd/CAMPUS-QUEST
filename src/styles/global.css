@@ -54,17 +54,17 @@ input:focus-visible,
   outline-offset: 2px;
 }
 
-/* Reusable light-mode indie buttons */
+/* Clean light-mode architectural buttons (restrained radius, no pill clutter) */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 12px 22px;
-  border-radius: var(--radius-pill);
+  padding: 11px 20px;
+  border-radius: 10px;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   letter-spacing: -0.01em;
   transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
 }

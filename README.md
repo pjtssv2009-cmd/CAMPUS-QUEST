@@ -26,12 +26,13 @@ npm run preview
 
 ## Controls
 
-- **3D Campus Exploration:**
-  - `WASD` or `Arrow Keys` — Move student character smoothly with building collision & third-person follow camera
-  - `Click` any 3D building or ground ring — Auto-walk to entrance
-  - `E` — Interact with nearby campus building
-  - `1`–`7` — Quick-jump to Mission 01–07 | `8` — Festival Stage
-  - `F` — Open Skill Fusion Matrix | `M` — Mute/Unmute Audio | `Esc` — Pause Menu
+- **3D Campus Exploration & Camera:**
+  - `WASD` or `Arrow Keys` — Camera-relative student movement (hold `Shift` to sprint)
+  - `Mouse Drag` — Orbit third-person camera | `Mouse Wheel` — Zoom in/out
+  - `V` — Toggle Overview / Third-Person Camera | `G` — Toggle Objective Guidance Route
+  - `Click` any 3D building or Minimap node — Auto-walk to entrance
+  - `E` — Interact with nearby building | `1`–`7` Missions | `8` Festival Stage
+  - `Esc` — Explorer Pause Menu (Skill Fusion, Records, Achievements, Settings) | `M` — Mute/Unmute Audio
 - **Mission Controls:**
   - **Laser Protocol (`1`):** Click 3D glass mirrors to rotate reflection angles.
   - **The Locked Lab (`2`):** Click 3D objects in the lab room to inspect clues, collect up to 4 items, set the 3 symbol dials (`SUN → HEX → WAVE`), and unlock the exit door.

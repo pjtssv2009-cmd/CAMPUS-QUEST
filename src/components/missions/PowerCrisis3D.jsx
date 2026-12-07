@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createThreeViewport } from '../../engine/threeUtils';
 import { createUniversityBuilding, makeMaterial } from '../../engine/builders3d';
+import { getGrassPBR } from '../../engine/textures';
 import { GameShell } from '../GameShell';
 import { soundEngine } from '../../audio/soundEngine';
 
@@ -79,10 +80,10 @@ export function PowerCrisis3D({ graphicsQuality, onComplete, onExit }) {
     });
     camera.lookAt(0, 0.5, 0);
 
-    // Base Table
+    // Textured Campus Grass Board
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(19, 0.5, 18),
-      makeMaterial(0xe3ece1, { roughness: 0.9 })
+      makeMaterial(0xffffff, getGrassPBR(5))
     );
     board.position.y = -0.25;
     board.receiveShadow = true;
@@ -108,11 +109,13 @@ export function PowerCrisis3D({ graphicsQuality, onComplete, onExit }) {
       const activeFlow = isOn && !overloaded;
 
       const built = createUniversityBuilding({
-        width: 2.6,
-        height: 1.9,
-        depth: 2.2,
+        name: node.name,
+        subtitle: `${node.reqMw} MW`,
+        width: 2.8,
+        height: 2.1,
+        depth: 2.4,
         accentHex: node.accent,
-        style: node.id === 'stage' ? 'stage' : 'modern',
+        style: node.id === 'stage' ? 'stage' : 'brick-eng',
         restored: activeFlow,
       });
       built.group.position.set(node.pos[0], 0, node.pos[1]);

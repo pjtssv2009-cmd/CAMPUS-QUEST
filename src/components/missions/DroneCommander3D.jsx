@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createThreeViewport } from '../../engine/threeUtils';
 import { createUniversityBuilding, makeMaterial } from '../../engine/builders3d';
+import { getAsphaltPBR, getGrassPBR } from '../../engine/textures';
 import { GameShell } from '../GameShell';
 import { soundEngine } from '../../audio/soundEngine';
 
@@ -63,16 +64,25 @@ export function DroneCommander3D({ graphicsQuality, onComplete, onExit }) {
       shadowExtent: 24,
     });
 
-    // Flight Course Ground
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 110), makeMaterial(0xe3ece1));
+    // Textured Grass Flight Course Ground
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(75, 120), makeMaterial(0xffffff, getGrassPBR(16)));
     ground.rotation.x = -Math.PI / 2;
     ground.position.z = -38;
     ground.receiveShadow = true;
     scene.add(ground);
 
     // Building Towers & Obstacles
-    OBSTACLE_TOWERS.forEach(([x, y, z, w, h, d]) => {
-      const b = createUniversityBuilding({ width: w, height: h, depth: d, accentHex: '#A8CBE8', restored: true });
+    OBSTACLE_TOWERS.forEach(([x, y, z, w, h, d], idx) => {
+      const b = createUniversityBuilding({
+        name: `BLOCK 0${idx + 1}`,
+        subtitle: 'CAMPUS TOWER',
+        width: w,
+        height: h,
+        depth: d,
+        accentHex: '#A8CBE8',
+        style: idx % 2 === 0 ? 'brick-eng' : 'glass-lab',
+        restored: true,
+      });
       b.group.position.set(x, y, z);
       scene.add(b.group);
     });
@@ -91,8 +101,8 @@ export function DroneCommander3D({ graphicsQuality, onComplete, onExit }) {
       return ring;
     });
 
-    // Delivery Pad
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.2, 0.3, 28), makeMaterial(0x527d69));
+    // Asphalt Delivery Pad
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.2, 0.3, 28), makeMaterial(0xffffff, getAsphaltPBR(2, 2)));
     pad.position.set(DELIVERY_PAD[0], 0.15, DELIVERY_PAD[2]);
     scene.add(pad);
 

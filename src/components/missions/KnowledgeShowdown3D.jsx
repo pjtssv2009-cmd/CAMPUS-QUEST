@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createThreeViewport } from '../../engine/threeUtils';
 import { createStudentCharacter3D, makeMaterial } from '../../engine/builders3d';
+import { getWoodPBR } from '../../engine/textures';
 import { KNOWLEDGE_QUIZ_BANK } from '../../data/quizQuestions';
 import { GameShell } from '../GameShell';
 import { soundEngine } from '../../audio/soundEngine';
@@ -82,8 +83,8 @@ export function KnowledgeShowdown3D({ avatarId, username, graphicsQuality, onCom
     });
     camera.lookAt(0, 1.8, 0);
 
-    // Auditorium Stage Floor & Backdrop
-    const stage = new THREE.Mesh(new THREE.BoxGeometry(15, 0.8, 8), makeMaterial(0xf2efe6));
+    // Auditorium Timber Stage Floor & Acoustic Backdrop
+    const stage = new THREE.Mesh(new THREE.BoxGeometry(15, 0.8, 8), makeMaterial(0xffffff, getWoodPBR(4, 2)));
     stage.position.y = -0.4;
     stage.receiveShadow = true;
     scene.add(stage);

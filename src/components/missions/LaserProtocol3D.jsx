@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createThreeViewport } from '../../engine/threeUtils';
 import { makeGlassMaterial, makeMaterial } from '../../engine/builders3d';
+import { getConcretePBR, getStonePavingPBR } from '../../engine/textures';
 import { GameShell } from '../GameShell';
 import { soundEngine } from '../../audio/soundEngine';
 
@@ -219,24 +220,43 @@ export function LaserProtocol3D({ fusionBonuses, graphicsQuality, onComplete, on
     const offset = ((level.size - 1) * cellStep) / 2;
     const toWorld = (r, c) => [c * cellStep - offset, r * cellStep - offset];
 
-    // Lab Floor & Metal Grid Table
+    // Lab Metal Optical Bench + Stone Floor + Glass Perimeter Walls
     const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(level.size * cellStep + 2.4, 0.5, level.size * cellStep + 2.4),
-      makeMaterial(0xffffff, { roughness: 0.72 })
+      new THREE.BoxGeometry(level.size * cellStep + 3.2, 0.5, level.size * cellStep + 3.2),
+      makeMaterial(0xffffff, getConcretePBR('#ECEAE1', 2, 2))
     );
     floor.position.y = -0.25;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // Subtle tile lines
+    // Glass Laboratory Walls & Metal Frame Columns
+    const labSpan = level.size * cellStep + 2.8;
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(labSpan, 3.8, 0.25),
+      makeGlassMaterial(0xd9f2ff, 0.55)
+    );
+    backWall.position.set(0, 1.9, -labSpan / 2);
+    scene.add(backWall);
+
+    // Laboratory Scientific Equipment Console on back wall
+    const labBench = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.9, 1.1),
+      makeMaterial(0x566560, { metalness: 0.55, roughness: 0.35 })
+    );
+    labBench.position.set(-2.5, 0.45, -labSpan / 2 + 0.7);
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.65, 12), makeMaterial(0x2e648f));
+    scope.position.set(-2.5, 1.2, -labSpan / 2 + 0.7);
+    scene.add(labBench, scope);
+
+    const tileMat = makeMaterial(0xffffff, getStonePavingPBR(1, 1));
     for (let r = 0; r < level.size; r++) {
       for (let c = 0; c < level.size; c++) {
         const [wx, wz] = toWorld(r, c);
         const pad = new THREE.Mesh(
-          new THREE.BoxGeometry(1.82, 0.06, 1.82),
-          makeMaterial(0xf2efe6, { roughness: 0.8 })
+          new THREE.BoxGeometry(1.82, 0.08, 1.82),
+          tileMat
         );
-        pad.position.set(wx, 0.03, wz);
+        pad.position.set(wx, 0.04, wz);
         pad.receiveShadow = true;
         scene.add(pad);
       }

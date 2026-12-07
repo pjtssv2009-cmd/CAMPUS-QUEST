@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createThreeViewport } from '../../engine/threeUtils';
-import { createStudentCharacter3D, makeMaterial } from '../../engine/builders3d';
+import { createInstancedBenches, createInstancedStreetlights, createInstancedTrees, createStudentCharacter3D, makeMaterial } from '../../engine/builders3d';
+import { getGrassPBR, getStonePavingPBR } from '../../engine/textures';
 import { GameShell } from '../GameShell';
 import { soundEngine } from '../../audio/soundEngine';
 
@@ -111,37 +112,36 @@ export function DeadlineRush3D({ avatarId, fusionBonuses, graphicsQuality, onCom
       shadowExtent: 22,
     });
 
-    // Campus Promenade Track
+    // Textured Stone Campus Promenade Track & Lush Grass Lawn
     const road = new THREE.Mesh(
       new THREE.BoxGeometry(10.5, 0.3, COURSE_LENGTH + 60),
-      makeMaterial(0xf2efe6, { roughness: 0.88 })
+      makeMaterial(0xffffff, getStonePavingPBR(3, 60))
     );
     road.position.set(0, -0.15, -COURSE_LENGTH / 2);
     road.receiveShadow = true;
     scene.add(road);
 
     const lawn = new THREE.Mesh(
-      new THREE.PlaneGeometry(70, COURSE_LENGTH + 80),
-      makeMaterial(0xdbe8d8, { roughness: 0.94 })
+      new THREE.PlaneGeometry(80, COURSE_LENGTH + 80),
+      makeMaterial(0xffffff, getGrassPBR(18))
     );
     lawn.rotation.x = -Math.PI / 2;
     lawn.position.set(0, -0.02, -COURSE_LENGTH / 2);
     lawn.receiveShadow = true;
     scene.add(lawn);
 
-    // Side trees & buildings along course
-    const treeMat = makeMaterial(0x9fc89b);
-    const trunkMat = makeMaterial(0x8d6c53);
-    for (let z = 12; z < COURSE_LENGTH; z += 18) {
-      [-8.5, 8.5].forEach((sx) => {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.8, 8), trunkMat);
-        trunk.position.set(sx, 0.9, -z);
-        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 1), treeMat);
-        crown.position.set(sx, 2.3, -z);
-        crown.castShadow = true;
-        scene.add(trunk, crown);
-      });
+    // Instanced Trees, Streetlights & Benches along the Campus Promenade
+    const treePositions = [];
+    const lightPositions = [];
+    const benchPositions = [];
+    for (let z = 12; z < COURSE_LENGTH; z += 20) {
+      treePositions.push([-8.5, -z, 1.05], [8.5, -z, 1.0]);
+      lightPositions.push([-5.8, -z], [5.8, -z]);
+      if (z % 40 === 12) benchPositions.push([-6.5, -z - 6, Math.PI / 2], [6.5, -z - 6, -Math.PI / 2]);
     }
+    createInstancedTrees(scene, treePositions);
+    createInstancedStreetlights(scene, lightPositions, true);
+    createInstancedBenches(scene, benchPositions);
 
     // Finish Arch at Exam Hall
     const archMat = makeMaterial(0x527d69);
