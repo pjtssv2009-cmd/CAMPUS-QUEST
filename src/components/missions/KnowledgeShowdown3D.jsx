@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { createThreeViewport } from '../../engine/threeUtils';
+import { createOrthoViewport } from '../../engine/threeUtils';
 import { createStudentCharacter3D, makeMaterial } from '../../engine/builders3d';
 import { getWoodPBR } from '../../engine/textures';
 import { KNOWLEDGE_QUIZ_BANK } from '../../data/quizQuestions';
@@ -42,7 +42,6 @@ export function KnowledgeShowdown3D({ avatarId, username, graphicsQuality, onCom
     setPhase('playing');
   };
 
-  // Simulated Computer Opponent
   useEffect(() => {
     if (phase !== 'playing' || answered) return;
     const delayMs = 4300 + ((qIdx * 1200) % 3400);
@@ -68,22 +67,19 @@ export function KnowledgeShowdown3D({ avatarId, username, graphicsQuality, onCom
     return () => clearTimeout(t);
   }, [phase, timeLeft, answered]);
 
-  // 3D Auditorium Stage with Two Podiums
+  // Fixed 2.5D Orthographic Auditorium Stage
   useEffect(() => {
     if (phase !== 'playing' || !containerRef.current) return;
     const container = containerRef.current;
 
-    const { scene, camera, renderer, dispose } = createThreeViewport(container, {
+    const { scene, camera, renderer, dispose } = createOrthoViewport(container, {
       graphicsQuality,
-      fov: 42,
-      fogNear: 24,
-      fogFar: 60,
-      cameraPos: [0, 5.2, 11.5],
+      frustumSize: 7.4,
+      cameraPos: [0, 4.6, 13],
+      lookAt: [0, 1.8, 0],
       shadowExtent: 12,
     });
-    camera.lookAt(0, 1.8, 0);
 
-    // Auditorium Timber Stage Floor & Acoustic Backdrop
     const stage = new THREE.Mesh(new THREE.BoxGeometry(15, 0.8, 8), makeMaterial(0xffffff, getWoodPBR(4, 2)));
     stage.position.y = -0.4;
     stage.receiveShadow = true;
@@ -93,25 +89,26 @@ export function KnowledgeShowdown3D({ avatarId, username, graphicsQuality, onCom
     wall.position.set(0, 3.25, -3.8);
     scene.add(wall);
 
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.3, 0.2), makeMaterial(0x527d69));
-    banner.position.set(0, 4.4, -3.45);
-    scene.add(banner);
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(4.4, 0.25, 10, 28, Math.PI),
+      makeMaterial(0x527d69, { emissive: 0x527d69, emissiveIntensity: 0.2 })
+    );
+    arch.position.set(0, 1.6, -3.45);
+    scene.add(arch);
 
-    // Two Competition Podiums
     [-3.2, 3.2].forEach((px, idx) => {
       const podium = new THREE.Mesh(
-        new THREE.BoxGeometry(1.5, 1.4, 1.1),
+        new THREE.BoxGeometry(1.5, 1.35, 1.1),
         makeMaterial(idx === 0 ? 0xb9d8b4 : 0xa8cbe8)
       );
-      podium.position.set(px, 0.7, 0.4);
+      podium.position.set(px, 0.675, 0.45);
       podium.castShadow = true;
       scene.add(podium);
     });
 
-    // Player & Simulated Bot Characters behind Podiums
     const player3d = createStudentCharacter3D(avatarId);
     player3d.group.position.set(-3.2, 0, -0.55);
-    const rival3d = createStudentCharacter3D('kabir');
+    const rival3d = createStudentCharacter3D('rohan');
     rival3d.group.position.set(3.2, 0, -0.55);
     scene.add(player3d.group, rival3d.group);
 
@@ -165,16 +162,18 @@ export function KnowledgeShowdown3D({ avatarId, username, graphicsQuality, onCom
   return (
     <GameShell
       title="Knowledge Showdown"
-      subtitle="Mission 07 · Grand Auditorium (Sole Quiz Mission)"
-      accentColor="#3C6A44"
-      softColor="#ECF6EA"
+      levelLabel={`Question ${qIdx + 1}/10`}
+      objective="Outscore simulated rival AURA-Sim across 10 timed rounds"
+      tutorialType="showdown"
+      accentColor="#36845B"
       phase={phase}
-      instructions="Step up to the 3D Auditorium competition podium against AURA-Sim (Simulated Computer Opponent). Answer 10 timed questions faster and more accurately to claim the academic crown."
-      controlsText="Select one of 4 answers before the 15-second timer expires."
+      instructions="Step onto the 2.5D Auditorium stage against AURA-Sim (Simulated Computer Opponent). Answer 10 timed questions faster and more accurately to win."
+      controlsText="Click or tap one of 4 answers before the 15-second timer expires."
       headerStats={
         <div style={{ display: 'flex', gap: 12, fontSize: '0.84rem', fontWeight: 700 }}>
-          <span>Q {qIdx + 1}/10</span>
-          <span style={{ color: timeLeft <= 5 ? '#8C4730' : '#3C6A44' }}>{timeLeft}s</span>
+          <span>{username}: {playerScore}</span>
+          <span>AURA-Sim (Sim): {rivalScore}</span>
+          <span style={{ color: timeLeft <= 5 ? '#8C4730' : '#36845B' }}>{timeLeft}s</span>
         </div>
       }
       resultSummary={{
@@ -206,52 +205,54 @@ export function KnowledgeShowdown3D({ avatarId, username, graphicsQuality, onCom
         })
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div ref={containerRef} style={{ width: '100%', height: 195, borderRadius: 16, overflow: 'hidden', border: '1.5px solid rgba(36,52,47,0.14)' }} />
+      <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <div ref={containerRef} style={{ flex: '0 0 42%', width: '100%' }} />
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', borderRadius: 12, backgroundColor: '#F5F4EF', fontSize: '0.88rem', fontWeight: 800 }}>
-          <span style={{ color: '#3C6A44' }}>{username}: {playerScore}</span>
-          <span style={{ color: '#5A6B65' }}>{current.topic}</span>
-          <span style={{ color: '#2E648F' }}>AURA-Sim (Simulated Bot): {rivalScore} · {rivalMsg}</span>
-        </div>
-
-        <p style={{ fontSize: '1.02rem', fontWeight: 700, color: '#24342F' }}>{current.prompt}</p>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          {current.options.map((opt, idx) => {
-            const isCorrect = answered && idx === current.correctIndex;
-            const isWrong = answered && answered.idx === idx && !answered.ok;
-            return (
-              <button
-                key={idx}
-                type="button"
-                disabled={Boolean(answered)}
-                onClick={() => handleAnswer(idx)}
-                style={{
-                  textAlign: 'left',
-                  padding: '12px 15px',
-                  borderRadius: 14,
-                  backgroundColor: isCorrect ? '#ECF6EA' : isWrong ? '#FBF0EC' : '#FFFFFF',
-                  border: `1.5px solid ${isCorrect ? '#527D69' : isWrong ? '#D99A83' : 'rgba(36,52,47,0.16)'}`,
-                  fontWeight: 600,
-                }}
-              >
-                {opt}
-              </button>
-            );
-          })}
-        </div>
-
-        {answered && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 16px', borderRadius: 12, backgroundColor: answered.ok ? '#ECF6EA' : '#FBF0EC' }}>
-            <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-              <strong>{answered.ok ? 'Correct!' : 'Missed:'}</strong> {current.explanation}
-            </span>
-            <button type="button" className="btn btn-primary btn-sm" onClick={handleNext}>
-              {qIdx + 1 >= deck.length ? 'Finish Showdown' : 'Next'}
-            </button>
+        <div style={{ flex: 1, padding: '16px 28px', backgroundColor: '#FFFFFF', borderTop: '1px solid rgba(36,52,47,0.12)', display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 700, color: '#64736C' }}>
+            <span>TOPIC: {current.topic.toUpperCase()}</span>
+            <span>{rivalMsg}</span>
           </div>
-        )}
+
+          <p style={{ fontSize: '1.08rem', fontWeight: 800, color: '#24342F' }}>{current.prompt}</p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {current.options.map((opt, idx) => {
+              const isCorrect = answered && idx === current.correctIndex;
+              const isWrong = answered && answered.idx === idx && !answered.ok;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={Boolean(answered)}
+                  onClick={() => handleAnswer(idx)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '13px 16px',
+                    borderRadius: 10,
+                    backgroundColor: isCorrect ? '#ECF6EA' : isWrong ? '#FBF0EC' : '#F5F4EF',
+                    border: `1.5px solid ${isCorrect ? '#36845B' : isWrong ? '#D99A83' : 'rgba(36,52,47,0.16)'}`,
+                    fontWeight: 700,
+                    color: '#24342F',
+                  }}
+                >
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+
+          {answered && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10, backgroundColor: answered.ok ? '#ECF6EA' : '#FBF0EC' }}>
+              <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                <strong>{answered.ok ? 'Correct!' : 'Incorrect:'}</strong> {current.explanation}
+              </span>
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleNext}>
+                {qIdx + 1 >= deck.length ? 'Finish Showdown' : 'Next'}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </GameShell>
   );

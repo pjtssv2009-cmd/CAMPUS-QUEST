@@ -1,116 +1,174 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { createThreeViewport } from '../../engine/threeUtils';
+import { createOrthoViewport } from '../../engine/threeUtils';
 import { createUniversityBuilding, makeMaterial } from '../../engine/builders3d';
 import { getGrassPBR } from '../../engine/textures';
 import { GameShell } from '../GameShell';
 import { soundEngine } from '../../audio/soundEngine';
 
-const TOTAL_SUPPLY_MW = 120;
-
-export const GRID_NODES = [
-  { id: 'lab', name: 'Innovation Lab', reqMw: 30, critical: true, pos: [-6, -4], accent: '#B9B5E8', initialOn: true },
-  { id: 'library', name: 'Central Library', reqMw: 20, critical: true, pos: [6, -4], accent: '#D99A83', initialOn: true },
-  { id: 'auditorium', name: 'Auditorium', reqMw: 35, critical: true, pos: [-6, 4.5], accent: '#B9D8B4', initialOn: false },
-  { id: 'sports', name: 'Sports Ground', reqMw: 15, critical: true, pos: [6, 4.5], accent: '#A8CBE8', initialOn: true },
-  { id: 'stage', name: 'Festival Stage', reqMw: 20, critical: true, pos: [0, -6.5], accent: '#527D69', initialOn: false },
-  { id: 'fountain', name: 'Aux Fountain Pump', reqMw: 30, critical: false, pos: [0, 6.2], accent: '#CFCBC2', initialOn: true },
+export const POWER_LEVELS = [
+  {
+    name: 'Level 1 · North Quad Grid',
+    supplyMw: 70,
+    nodes: [
+      { id: 'lab', name: 'Innovation Lab', reqMw: 30, critical: true, pos: [-5.5, -3.5], accent: '#B9B5E8', initialOn: true },
+      { id: 'library', name: 'Library', reqMw: 20, critical: true, pos: [5.5, -3.5], accent: '#A8CBE8', initialOn: false },
+      { id: 'stage', name: 'Festival Stage', reqMw: 20, critical: true, pos: [0, -6.2], accent: '#527D69', initialOn: false },
+      { id: 'fountain', name: 'Aux Fountain', reqMw: 25, critical: false, pos: [0, 5.5], accent: '#CFCBC2', initialOn: true },
+    ],
+  },
+  {
+    name: 'Level 2 · Academic Sector',
+    supplyMw: 100,
+    nodes: [
+      { id: 'lab', name: 'Innovation Lab', reqMw: 25, critical: true, pos: [-6, -4], accent: '#B9B5E8', initialOn: true },
+      { id: 'eng', name: 'Engineering', reqMw: 30, critical: true, pos: [6, -4], accent: '#D99A83', initialOn: false },
+      { id: 'library', name: 'Library', reqMw: 25, critical: true, pos: [-5.5, 4.5], accent: '#A8CBE8', initialOn: true },
+      { id: 'stage', name: 'Festival Stage', reqMw: 20, critical: true, pos: [0, -6.5], accent: '#527D69', initialOn: false },
+      { id: 'fountain', name: 'Aux Fountain', reqMw: 30, critical: false, pos: [5.5, 4.5], accent: '#CFCBC2', initialOn: true },
+      { id: 'lights', name: 'Billboard Drain', reqMw: 15, critical: false, pos: [0, 6.2], accent: '#CFCBC2', initialOn: true },
+    ],
+  },
+  {
+    name: 'Level 3 · Full Campus Grid',
+    supplyMw: 120,
+    nodes: [
+      { id: 'lab', name: 'Innovation Lab', reqMw: 30, critical: true, pos: [-6.5, -4], accent: '#B9B5E8', initialOn: true },
+      { id: 'library', name: 'Library', reqMw: 20, critical: true, pos: [6.5, -4], accent: '#A8CBE8', initialOn: true },
+      { id: 'auditorium', name: 'Auditorium', reqMw: 35, critical: true, pos: [-6.5, 4.2], accent: '#B9D8B4', initialOn: false },
+      { id: 'sports', name: 'Sports Ground', reqMw: 15, critical: true, pos: [6.5, 4.2], accent: '#A8CBE8', initialOn: true },
+      { id: 'stage', name: 'Festival Stage', reqMw: 20, critical: true, pos: [0, -6.8], accent: '#527D69', initialOn: false },
+      { id: 'fountain', name: 'Aux Fountain', reqMw: 30, critical: false, pos: [-2.2, 6.4], accent: '#CFCBC2', initialOn: true },
+      { id: 'heater', name: 'Stadium Heater', reqMw: 25, critical: false, pos: [2.4, 6.4], accent: '#CFCBC2', initialOn: true },
+    ],
+  },
 ];
+
+function initSwitchesFor(lvl) {
+  const map = {};
+  lvl.nodes.forEach((n) => {
+    map[n.id] = n.initialOn;
+  });
+  return map;
+}
 
 export function PowerCrisis3D({ graphicsQuality, onComplete, onExit }) {
   const [phase, setPhase] = useState('intro');
-  const [switches, setSwitches] = useState(() => {
-    const init = {};
-    GRID_NODES.forEach((n) => {
-      init[n.id] = n.initialOn;
-    });
-    return init;
-  });
+  const [levelIdx, setLevelIdx] = useState(0);
+  const [switches, setSwitches] = useState(() => initSwitchesFor(POWER_LEVELS[0]));
+  const [history, setHistory] = useState([]);
   const [moves, setMoves] = useState(0);
+  const [score, setScore] = useState(0);
 
   const containerRef = useRef(null);
+  const level = POWER_LEVELS[levelIdx];
 
   const handleStart = () => {
     soundEngine.playClick();
-    const init = {};
-    GRID_NODES.forEach((n) => {
-      init[n.id] = n.initialOn;
-    });
-    setSwitches(init);
+    setLevelIdx(0);
+    setSwitches(initSwitchesFor(POWER_LEVELS[0]));
+    setHistory([]);
     setMoves(0);
+    setScore(0);
     setPhase('playing');
   };
 
-  const usedMw = GRID_NODES.reduce((sum, n) => sum + (switches[n.id] ? n.reqMw : 0), 0);
-  const overloaded = usedMw > TOTAL_SUPPLY_MW;
-  const criticalPowered = GRID_NODES.filter((n) => n.critical && switches[n.id]).length;
-  const totalCritical = GRID_NODES.filter((n) => n.critical).length;
+  const usedMw = level.nodes.reduce((sum, n) => sum + (switches[n.id] ? n.reqMw : 0), 0);
+  const overloaded = usedMw > level.supplyMw;
+  const criticalPowered = level.nodes.filter((n) => n.critical && switches[n.id]).length;
+  const totalCritical = level.nodes.filter((n) => n.critical).length;
   const solved = !overloaded && criticalPowered === totalCritical;
 
-  const toggleNode = (id) => {
-    if (phase !== 'playing' || solved) return;
-    const next = { ...switches, [id]: !switches[id] };
-    setSwitches(next);
-    setMoves((m) => m + 1);
-
-    const nextUsed = GRID_NODES.reduce((s, n) => s + (next[n.id] ? n.reqMw : 0), 0);
-    const nextCrit = GRID_NODES.filter((n) => n.critical && next[n.id]).length;
-    if (nextUsed > TOTAL_SUPPLY_MW) {
+  const checkSolved = (nextSw, nextMoves) => {
+    const u = level.nodes.reduce((s, n) => s + (nextSw[n.id] ? n.reqMw : 0), 0);
+    const crit = level.nodes.filter((n) => n.critical && nextSw[n.id]).length;
+    if (u > level.supplyMw) {
       soundEngine.playIncorrect();
-    } else if (nextCrit === totalCritical) {
+    } else if (crit === totalCritical) {
       soundEngine.playCorrect();
-      setTimeout(() => setPhase('result'), 850);
+      setScore((sc) => sc + Math.max(90, 220 - nextMoves * 10));
+      setTimeout(() => {
+        if (levelIdx + 1 >= POWER_LEVELS.length) {
+          setPhase('result');
+        } else {
+          const nl = levelIdx + 1;
+          setLevelIdx(nl);
+          setSwitches(initSwitchesFor(POWER_LEVELS[nl]));
+          setHistory([]);
+        }
+      }, 900);
     } else {
       soundEngine.playClick();
     }
   };
 
-  // Three.js Miniature Campus Power Network
+  const toggleNode = (id) => {
+    if (phase !== 'playing' || solved) return;
+    setHistory((h) => [...h, switches]);
+    const next = { ...switches, [id]: !switches[id] };
+    const nextMoves = moves + 1;
+    setSwitches(next);
+    setMoves(nextMoves);
+    checkSolved(next, nextMoves);
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0 || solved) return;
+    soundEngine.playEcho();
+    setSwitches(history[history.length - 1]);
+    setHistory((h) => h.slice(0, -1));
+  };
+
+  const handleHint = () => {
+    if (solved) return;
+    const activeNonCrit = level.nodes.find((n) => !n.critical && switches[n.id]);
+    if (activeNonCrit) {
+      toggleNode(activeNonCrit.id);
+      return;
+    }
+    const offCrit = level.nodes.find((n) => n.critical && !switches[n.id]);
+    if (offCrit) toggleNode(offCrit.id);
+  };
+
   useEffect(() => {
     if (phase !== 'playing' || !containerRef.current) return;
     const container = containerRef.current;
 
-    const { scene, camera, renderer, dispose } = createThreeViewport(container, {
+    const { scene, camera, renderer, dispose } = createOrthoViewport(container, {
       graphicsQuality,
-      fov: 44,
-      fogNear: 28,
-      fogFar: 85,
-      cameraPos: [0, 14, 15],
-      shadowExtent: 16,
+      frustumSize: 15.5,
+      cameraPos: [14, 15, 14],
+      lookAt: [0, 0.5, 0],
+      shadowExtent: 18,
     });
-    camera.lookAt(0, 0.5, 0);
 
-    // Textured Campus Grass Board
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(19, 0.5, 18),
-      makeMaterial(0xffffff, getGrassPBR(5))
-    );
-    board.position.y = -0.25;
-    board.receiveShadow = true;
-    scene.add(board);
+    const lawn = new THREE.Mesh(new THREE.BoxGeometry(20, 0.4, 19), makeMaterial(0xffffff, getGrassPBR(6)));
+    lawn.position.y = -0.2;
+    lawn.receiveShadow = true;
+    scene.add(lawn);
 
-    // Central Energy Core
+    // Power Station Core
     const core = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.3, 2.2, 16),
+      new THREE.CylinderGeometry(1.1, 1.35, 2.4, 16),
       makeMaterial(overloaded ? 0xd99a83 : 0x527d69, {
-        emissive: overloaded ? 0xd99a83 : 0x527d69,
+        emissive: overloaded ? 0xd99a83 : 0x36845b,
         emissiveIntensity: 0.35,
       })
     );
-    core.position.set(0, 1.1, 0);
+    core.position.set(0, 1.2, 0);
     core.castShadow = true;
     scene.add(core);
 
     const clickables = [];
     const flowOrbs = [];
 
-    GRID_NODES.forEach((node) => {
+    level.nodes.forEach((node) => {
       const isOn = switches[node.id];
       const activeFlow = isOn && !overloaded;
 
       const built = createUniversityBuilding({
         name: node.name,
-        subtitle: `${node.reqMw} MW`,
+        subtitle: `${node.reqMw} MW · ${isOn ? 'ON' : 'OFF'}`,
         width: 2.8,
         height: 2.1,
         depth: 2.4,
@@ -123,23 +181,22 @@ export function PowerCrisis3D({ graphicsQuality, onComplete, onExit }) {
       scene.add(built.group);
       clickables.push(built.group);
 
-      // Conduit line from (0,0) to node.pos
       const len = Math.hypot(node.pos[0], node.pos[1]);
-      const conduit = new THREE.Mesh(
+      const cable = new THREE.Mesh(
         new THREE.BoxGeometry(0.24, 0.12, len),
-        makeMaterial(activeFlow ? 0xe8b77c : overloaded && isOn ? 0xd99a83 : 0xc6c3b8, {
-          emissive: activeFlow ? 0xe8b77c : 0x000000,
-          emissiveIntensity: activeFlow ? 0.5 : 0,
+        makeMaterial(activeFlow ? 0xe9b949 : overloaded && isOn ? 0xd99a83 : 0xc6c3b8, {
+          emissive: activeFlow ? 0xe9b949 : 0x000000,
+          emissiveIntensity: activeFlow ? 0.55 : 0,
         })
       );
-      conduit.position.set(node.pos[0] / 2, 0.08, node.pos[1] / 2);
-      conduit.rotation.y = Math.atan2(node.pos[0], node.pos[1]);
-      scene.add(conduit);
+      cable.position.set(node.pos[0] / 2, 0.08, node.pos[1] / 2);
+      cable.rotation.y = Math.atan2(node.pos[0], node.pos[1]);
+      scene.add(cable);
 
       if (activeFlow) {
         const orb = new THREE.Mesh(
           new THREE.SphereGeometry(0.22, 10, 10),
-          makeMaterial(0xffe09d, { emissive: 0xe8b77c, emissiveIntensity: 0.9 })
+          makeMaterial(0xffe09d, { emissive: 0xe9b949, emissiveIntensity: 0.95 })
         );
         scene.add(orb);
         flowOrbs.push({ orb, tx: node.pos[0], tz: node.pos[1], offset: Math.random() });
@@ -166,7 +223,7 @@ export function PowerCrisis3D({ graphicsQuality, onComplete, onExit }) {
     let rafId;
     const animate = (now) => {
       flowOrbs.forEach((f) => {
-        const t = ((now * 0.0008 + f.offset) % 1);
+        const t = ((now * 0.0009 + f.offset) % 1);
         f.orb.position.set(f.tx * t, 0.3, f.tz * t);
       });
       renderer.render(scene, camera);
@@ -179,35 +236,57 @@ export function PowerCrisis3D({ graphicsQuality, onComplete, onExit }) {
       renderer.domElement.removeEventListener('click', onClick);
       dispose();
     };
-  }, [phase, switches, overloaded, graphicsQuality]);
+  }, [phase, level, switches, overloaded, graphicsQuality]);
 
-  const finalScore = Math.max(100, 320 - moves * 15);
-  const skillPoints = 14;
-  const xpEarned = 75;
+  const skillPoints = 14 + Math.round(score / 80);
+  const xpEarned = 70 + Math.round(score / 10);
   const coinsEarned = 65;
 
   return (
     <GameShell
       title="Power Crisis"
-      subtitle="Mission 06 · Energy Control Center"
+      levelLabel={level.name}
+      objective={`Power all ${totalCritical} critical buildings without exceeding ${level.supplyMw} MW`}
+      tutorialType="power-grid"
       accentColor="#8D5B20"
-      softColor="#FCF4E8"
       phase={phase}
-      instructions={`The campus microgrid has a strict ${TOTAL_SUPPLY_MW} MW capacity. Shut off non-critical drains and power all 5 critical campus buildings without overloading the core!`}
-      controlsText="Click 3D buildings on the grid map or use the relay switches below to redistribute power."
+      instructions="Switch off non-critical drains and energize every critical campus building within the power station's megawatt limit across 3 grid levels."
+      controlsText="Click 3D buildings on the grid or toggle switches below."
       headerStats={
-        <div style={{ display: 'flex', gap: 12, fontSize: '0.84rem', fontWeight: 700 }}>
-          <span style={{ color: overloaded ? '#8C4730' : '#3C6A44' }}>
-            Load: {usedMw}/{TOTAL_SUPPLY_MW} MW {overloaded ? '(OVERLOAD!)' : ''}
+        <div style={{ display: 'flex', gap: 10, fontSize: '0.84rem', fontWeight: 700 }}>
+          <span style={{ color: overloaded ? '#8C4730' : '#36845B' }}>
+            {usedMw}/{level.supplyMw} MW {overloaded ? '(OVERLOAD)' : ''}
           </span>
-          <span>Critical: {criticalPowered}/{totalCritical}</span>
+          <span>Critical {criticalPowered}/{totalCritical}</span>
+        </div>
+      }
+      undoAction={
+        <button type="button" className="btn btn-secondary btn-sm" disabled={history.length === 0 || solved} onClick={handleUndo}>
+          Undo
+        </button>
+      }
+      hintAction={
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {level.nodes.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              className={switches[n.id] ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+              onClick={() => toggleNode(n.id)}
+            >
+              {n.name} ({n.reqMw})
+            </button>
+          ))}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleHint}>
+            Hint
+          </button>
         </div>
       }
       resultSummary={{
         won: true,
         headline: 'Campus Electricity Restored!',
-        detail: `Balanced all 5 critical buildings at ${TOTAL_SUPPLY_MW} MW in ${moves} switch actions.`,
-        score: finalScore,
+        detail: `Balanced all 3 power grids in ${moves} switch actions.`,
+        score,
         xp: xpEarned,
         coins: coinsEarned,
         skillPoints,
@@ -225,41 +304,13 @@ export function PowerCrisis3D({ graphicsQuality, onComplete, onExit }) {
           skillPoints,
           xp: xpEarned,
           coins: coinsEarned,
-          score: finalScore,
+          score,
           won: true,
           achievementIds: ['first-mission', 'grid-balancer'],
         })
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div ref={containerRef} style={{ width: '100%', height: 320, borderRadius: 18, overflow: 'hidden', border: '1.5px solid rgba(36,52,47,0.14)' }} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-          {GRID_NODES.map((n) => {
-            const on = switches[n.id];
-            return (
-              <button
-                key={n.id}
-                type="button"
-                onClick={() => toggleNode(n.id)}
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  backgroundColor: on ? (overloaded ? '#FBF0EC' : '#ECF6EA') : '#F5F4EF',
-                  border: `1.5px solid ${on ? (overloaded ? '#D99A83' : '#527D69') : 'rgba(36,52,47,0.14)'}`,
-                  textAlign: 'left',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                }}
-              >
-                <div>{n.name} ({n.reqMw} MW)</div>
-                <div style={{ fontSize: '0.72rem', color: n.critical ? '#3D6251' : '#8C4730' }}>
-                  {n.critical ? 'Critical' : 'Non-Critical'} · {on ? 'ON' : 'OFF'}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
     </GameShell>
   );
 }

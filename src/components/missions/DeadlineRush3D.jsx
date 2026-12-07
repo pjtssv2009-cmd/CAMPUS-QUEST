@@ -1,56 +1,82 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { createThreeViewport } from '../../engine/threeUtils';
-import { createInstancedBenches, createInstancedStreetlights, createInstancedTrees, createStudentCharacter3D, makeMaterial } from '../../engine/builders3d';
+import { createOrthoViewport } from '../../engine/threeUtils';
+import {
+  createInstancedBenches,
+  createInstancedStreetlights,
+  createInstancedTrees,
+  createStudentCharacter3D,
+  createUniversityBuilding,
+  makeMaterial,
+} from '../../engine/builders3d';
 import { getGrassPBR, getStonePavingPBR } from '../../engine/textures';
 import { GameShell } from '../GameShell';
 import { soundEngine } from '../../audio/soundEngine';
 
-const LANES = [-2.8, 0, 2.8];
-const COURSE_LENGTH = 560;
-const COURSE_SECONDS = 50;
+const GOAL_X = 82;
+const LEVEL_SECONDS = 75;
 
-// Deterministic playable obstacle & document schedule
-function buildDeterministicCourse() {
-  const obstacles = [];
-  const docs = [];
-  for (let z = 34; z < COURSE_LENGTH - 30; z += 22) {
-    const laneIdx = (z / 22) % 3;
-    const altLane = (laneIdx + 1) % 3;
-    obstacles.push({ z, lane: Math.floor(laneIdx), type: (z / 22) % 2 === 0 ? 'barrier' : 'crates' });
-    // Safe collectible folder on open lane
-    docs.push({ z: z + 8, lane: Math.floor(altLane), collected: false });
-  }
-  return { obstacles, docs };
-}
+// Deterministic 2.5D Side-Scrolling Platform Level (Platforms, Stairs, Pit Gaps, Obstacles, Documents, Checkpoints)
+const PLATFORMS = [
+  { x: 4, y: 0, w: 18, h: 1.4 },     // Start ground [-5..13]
+  { x: 16, y: 1.5, w: 4.5, h: 0.6 }, // Elevated step platform
+  { x: 22, y: 2.8, w: 4.5, h: 0.6 }, // High platform
+  { x: 31, y: 0, w: 16, h: 1.4 },    // Mid ground [23..39] (Checkpoint 1 at 28)
+  { x: 38, y: 1.1, w: 2.2, h: 0.5 }, // Stair 1
+  { x: 40, y: 2.1, w: 2.2, h: 0.5 }, // Stair 2
+  { x: 45, y: 2.8, w: 5.5, h: 0.6 }, // Upper bridge platform
+  { x: 56, y: 0, w: 15, h: 1.4 },    // Courtyard ground [48.5..63.5] (Checkpoint 2 at 55)
+  { x: 67, y: 1.8, w: 4.5, h: 0.6 }, // Jump step
+  { x: 78, y: 0, w: 15, h: 1.4 },    // Classroom finish ground [70.5..85.5]
+];
+
+const OBSTACLES = [
+  { x: 9.5, y: 0.7, w: 1.0, h: 0.9 },
+  { x: 33.5, y: 0.7, w: 1.1, h: 0.95 },
+  { x: 59.0, y: 0.7, w: 1.1, h: 0.95 },
+  { x: 73.5, y: 0.7, w: 1.0, h: 0.9 },
+];
+
+const DOC_COORDS = [
+  [6.5, 1.6],
+  [16.0, 2.7],
+  [22.0, 4.0],
+  [30.5, 1.6],
+  [45.0, 4.0],
+  [53.0, 1.6],
+  [67.0, 3.0],
+  [76.5, 1.6],
+];
+
+const CHECKPOINTS = [28, 55];
 
 export function DeadlineRush3D({ avatarId, fusionBonuses, graphicsQuality, onComplete, onExit }) {
   const [phase, setPhase] = useState('intro');
-  const [hud, setHud] = useState({ distance: 0, docs: 0, timeLeft: COURSE_SECONDS, hearts: 3 });
+  const [hud, setHud] = useState({ docs: 0, timeLeft: LEVEL_SECONDS, hearts: 3, progressPct: 0 });
   const [slowMoLeft, setSlowMoLeft] = useState(fusionBonuses.slowMoCharges);
   const [slowActive, setSlowActive] = useState(false);
   const [won, setWon] = useState(false);
 
   const containerRef = useRef(null);
   const simRef = useRef(null);
+  const manualKeysRef = useRef({});
   const slowTimerRef = useRef(null);
 
-  const initSim = () => {
-    const { obstacles, docs } = buildDeterministicCourse();
+  const initLevel = () => {
     simRef.current = {
-      lane: 1,
       x: 0,
-      y: 0,
+      y: 0.7,
+      vx: 0,
       vy: 0,
-      z: 0,
-      speed: 14.5,
-      docsCollected: 0,
+      grounded: true,
+      facing: 1,
+      checkpointX: 0,
       hearts: 3,
       invuln: 0,
-      timeLeft: COURSE_SECONDS,
+      docs: DOC_COORDS.map(([dx, dy]) => ({ x: dx, y: dy, collected: false })),
+      docsCount: 0,
+      timeLeft: LEVEL_SECONDS,
       slowFactor: 1,
-      obstacles,
-      docs,
       stride: 0,
     };
   };
@@ -59,31 +85,12 @@ export function DeadlineRush3D({ avatarId, fusionBonuses, graphicsQuality, onCom
 
   const handleStart = () => {
     soundEngine.playClick();
-    initSim();
-    setHud({ distance: 0, docs: 0, timeLeft: COURSE_SECONDS, hearts: 3 });
+    initLevel();
+    setHud({ docs: 0, timeLeft: LEVEL_SECONDS, hearts: 3, progressPct: 0 });
     setSlowMoLeft(fusionBonuses.slowMoCharges);
     setSlowActive(false);
     setWon(false);
     setPhase('playing');
-  };
-
-  const shiftLane = (delta) => {
-    const s = simRef.current;
-    if (!s || phase !== 'playing') return;
-    const next = Math.max(0, Math.min(2, s.lane + delta));
-    if (next !== s.lane) {
-      s.lane = next;
-      soundEngine.playClick();
-    }
-  };
-
-  const triggerJump = () => {
-    const s = simRef.current;
-    if (!s || phase !== 'playing') return;
-    if (s.y <= 0.02) {
-      s.vy = 11.4;
-      soundEngine.playMemoryNote(1);
-    }
   };
 
   const triggerSlowMo = () => {
@@ -91,193 +98,259 @@ export function DeadlineRush3D({ avatarId, fusionBonuses, graphicsQuality, onCom
     soundEngine.playEcho();
     setSlowMoLeft((c) => c - 1);
     setSlowActive(true);
-    simRef.current.slowFactor = 0.55;
+    simRef.current.slowFactor = 0.6;
     clearTimeout(slowTimerRef.current);
     slowTimerRef.current = setTimeout(() => {
       if (simRef.current) simRef.current.slowFactor = 1;
       setSlowActive(false);
-    }, 3500);
+    }, 4000);
   };
 
   useEffect(() => {
     if (phase !== 'playing' || !containerRef.current) return;
     const container = containerRef.current;
 
-    const { scene, camera, renderer, dispose } = createThreeViewport(container, {
+    const { scene, camera, renderer, dispose } = createOrthoViewport(container, {
       graphicsQuality,
-      fov: 54,
-      fogNear: 26,
-      fogFar: 90,
-      cameraPos: [0, 5.2, 8.5],
-      shadowExtent: 22,
+      frustumSize: 10.2,
+      cameraPos: [4, 3.8, 18],
+      lookAt: [4, 2.2, 0],
+      shadowExtent: 28,
     });
 
-    // Textured Stone Campus Promenade Track & Lush Grass Lawn
-    const road = new THREE.Mesh(
-      new THREE.BoxGeometry(10.5, 0.3, COURSE_LENGTH + 60),
-      makeMaterial(0xffffff, getStonePavingPBR(3, 60))
-    );
-    road.position.set(0, -0.15, -COURSE_LENGTH / 2);
-    road.receiveShadow = true;
-    scene.add(road);
-
-    const lawn = new THREE.Mesh(
-      new THREE.PlaneGeometry(80, COURSE_LENGTH + 80),
-      makeMaterial(0xffffff, getGrassPBR(18))
-    );
-    lawn.rotation.x = -Math.PI / 2;
-    lawn.position.set(0, -0.02, -COURSE_LENGTH / 2);
-    lawn.receiveShadow = true;
+    // Parallax Background Campus Buildings & Landscaping (z = -9 to -3)
+    const lawn = new THREE.Mesh(new THREE.BoxGeometry(120, 0.4, 22), makeMaterial(0xffffff, getGrassPBR(16)));
+    lawn.position.set(42, -0.9, -7);
     scene.add(lawn);
 
-    // Instanced Trees, Streetlights & Benches along the Campus Promenade
-    const treePositions = [];
-    const lightPositions = [];
-    const benchPositions = [];
-    for (let z = 12; z < COURSE_LENGTH; z += 20) {
-      treePositions.push([-8.5, -z, 1.05], [8.5, -z, 1.0]);
-      lightPositions.push([-5.8, -z], [5.8, -z]);
-      if (z % 40 === 12) benchPositions.push([-6.5, -z - 6, Math.PI / 2], [6.5, -z - 6, -Math.PI / 2]);
-    }
-    createInstancedTrees(scene, treePositions);
-    createInstancedStreetlights(scene, lightPositions, true);
-    createInstancedBenches(scene, benchPositions);
-
-    // Finish Arch at Exam Hall
-    const archMat = makeMaterial(0x527d69);
-    [-4.2, 4.2].forEach((ax) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.7, 4.4, 0.7), archMat);
-      post.position.set(ax, 2.2, -COURSE_LENGTH);
-      scene.add(post);
+    [8, 28, 50, 72].forEach((bx, idx) => {
+      const b = createUniversityBuilding({
+        name: ['SCIENCE', 'ENGINEERING', 'LIBRARY', 'EXAM HALL'][idx],
+        subtitle: 'CAMPUS',
+        width: 9,
+        height: 6,
+        depth: 5,
+        accentHex: ['#B9B5E8', '#D99A83', '#A8CBE8', '#527D69'][idx],
+        style: idx % 2 === 0 ? 'glass-lab' : 'brick-eng',
+        restored: true,
+      });
+      b.group.position.set(bx, -0.7, -9);
+      scene.add(b.group);
     });
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.0, 0.6), makeMaterial(0xe8b77c));
-    banner.position.set(0, 4.2, -COURSE_LENGTH);
-    scene.add(banner);
 
-    // Obstacle Meshes & Collectible Doc Meshes
-    const s = simRef.current;
-    const obsMeshes = s.obstacles.map((ob) => {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(1.85, ob.type === 'barrier' ? 1.05 : 1.35, 1.0),
-        makeMaterial(ob.type === 'barrier' ? 0xd99a83 : 0xa8cbe8, { roughness: 0.6 })
-      );
-      mesh.position.set(LANES[ob.lane], ob.type === 'barrier' ? 0.525 : 0.675, -ob.z);
+    createInstancedTrees(scene, [[2, -4, 1], [18, -4.2, 1.1], [36, -4, 1], [54, -4.3, 1.1], [70, -4, 1]]);
+    createInstancedStreetlights(scene, [[10, -2.2], [32, -2.2], [58, -2.2], [78, -2.2]], true);
+    createInstancedBenches(scene, [[29, -2.0, 0], [56, -2.0, 0]]);
+
+    // Walkable Platforms & Stairs
+    const platMat = makeMaterial(0xffffff, getStonePavingPBR(4, 1));
+    PLATFORMS.forEach((p) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, 3.2), platMat);
+      mesh.position.set(p.x, p.y, 0);
+      mesh.receiveShadow = true;
       mesh.castShadow = true;
       scene.add(mesh);
-      return { ob, mesh };
     });
 
-    const docMeshes = s.docs.map((doc) => {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.75, 0.95, 0.16),
-        makeMaterial(0xe8b77c, { emissive: 0xe8b77c, emissiveIntensity: 0.25 })
-      );
-      mesh.position.set(LANES[doc.lane], 1.1, -doc.z);
+    // Obstacles
+    const obsMat = makeMaterial(0xd99a83);
+    OBSTACLES.forEach((ob) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, 1.4), obsMat);
+      mesh.position.set(ob.x, ob.y + ob.h / 2, 0);
       mesh.castShadow = true;
       scene.add(mesh);
-      return { doc, mesh };
     });
 
-    // Student Avatar
+    // Checkpoint Flags
+    const cpFlags = CHECKPOINTS.map((cx) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), makeMaterial(0x566560));
+      pole.position.set(cx, 1.9, -0.8);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.1), makeMaterial(0xe9b949));
+      flag.position.set(cx + 0.4, 2.8, -0.8);
+      scene.add(pole, flag);
+      return flag;
+    });
+
+    // Finish Classroom Door
+    const finishDoor = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.8, 0.6), makeMaterial(0x36845b));
+    finishDoor.position.set(GOAL_X, 2.1, -0.4);
+    scene.add(finishDoor);
+
+    // Assignment Document Collectibles
+    const st = simRef.current;
+    const docMeshes = st.docs.map((d) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.72, 0.14),
+        makeMaterial(0xe8b77c, { emissive: 0xe9b949, emissiveIntensity: 0.35 })
+      );
+      m.position.set(d.x, d.y, 0);
+      m.castShadow = true;
+      scene.add(m);
+      return { d, m };
+    });
+
+    // 3D Student Character
     const student = createStudentCharacter3D(avatarId);
-    student.group.rotation.y = Math.PI; // Face forward (-Z)
+    student.group.scale.set(0.85, 0.85, 0.85);
+    student.group.rotation.y = Math.PI / 2;
     scene.add(student.group);
 
-    const onKey = (e) => {
+    const keys = {};
+    const onKeyDown = (e) => {
       const k = e.key.toLowerCase();
-      if (e.key === 'ArrowLeft' || k === 'a') shiftLane(-1);
-      else if (e.key === 'ArrowRight' || k === 'd') shiftLane(1);
-      else if (e.code === 'Space' || e.key === 'ArrowUp' || k === 'w') {
+      keys[k] = true;
+      if (e.code === 'Space' || e.key === 'ArrowUp' || k === 'w') {
         e.preventDefault();
-        triggerJump();
+        if (simRef.current && simRef.current.grounded) {
+          simRef.current.vy = 11.8;
+          simRef.current.grounded = false;
+          soundEngine.playMemoryNote(1);
+        }
+      } else if (k === 'r') {
+        handleStart();
       } else if (k === 's') {
         triggerSlowMo();
       }
     };
-    window.addEventListener('keydown', onKey);
+    const onKeyUp = (e) => {
+      keys[e.key.toLowerCase()] = false;
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
 
     let rafId;
     let lastTs = performance.now();
 
     const loop = (now) => {
-      const dt = Math.min(0.04, (now - lastTs) / 1000);
+      const dt = Math.min(0.035, (now - lastTs) / 1000);
       lastTs = now;
-      const st = simRef.current;
-      if (!st) return;
+      const s = simRef.current;
+      if (!s) return;
 
-      st.timeLeft = Math.max(0, st.timeLeft - dt);
-      if (st.timeLeft <= 0) {
+      s.timeLeft = Math.max(0, s.timeLeft - dt * s.slowFactor);
+      if (s.timeLeft <= 0) {
         soundEngine.playIncorrect();
         setWon(false);
         setPhase('result');
         return;
       }
 
-      const effDt = dt * st.slowFactor;
-      st.speed = Math.min(21, 14.5 + st.z * 0.012);
-      st.z += st.speed * effDt;
+      const active = { ...keys, ...manualKeysRef.current };
+      let moveDir = 0;
+      if (active['a'] || active['arrowleft']) moveDir -= 1;
+      if (active['d'] || active['arrowright']) moveDir += 1;
 
-      // Smooth lane X + Jump Y
-      const targetX = LANES[st.lane];
-      st.x += (targetX - st.x) * Math.min(1, dt * 14);
-      if (st.y > 0 || st.vy > 0) {
-        st.vy -= 29 * dt;
-        st.y = Math.max(0, st.y + st.vy * dt);
-        if (st.y === 0) st.vy = 0;
+      if (active['jump'] && s.grounded) {
+        s.vy = 11.8;
+        s.grounded = false;
+        soundEngine.playMemoryNote(1);
       }
 
-      if (st.invuln > 0) st.invuln = Math.max(0, st.invuln - dt);
+      s.vx = moveDir * 7.8;
+      if (moveDir !== 0) s.facing = moveDir;
 
-      student.group.position.set(st.x, st.y, -st.z);
-      st.stride += effDt * 15;
-      student.leftLeg.rotation.x = st.y > 0.1 ? 0.5 : Math.sin(st.stride) * 0.65;
-      student.rightLeg.rotation.x = st.y > 0.1 ? -0.4 : -Math.sin(st.stride) * 0.65;
-      student.group.visible = st.invuln <= 0 || Math.floor(now / 80) % 2 === 0;
+      const prevY = s.y;
+      s.x = Math.max(-3, Math.min(GOAL_X + 2, s.x + s.vx * dt));
+      s.vy -= 27 * dt;
+      s.y += s.vy * dt;
+      s.grounded = false;
 
-      // Follow Camera
-      camera.position.set(st.x * 0.45, 5.2, -st.z + 8.6);
-      camera.lookAt(st.x * 0.5, 1.5, -st.z - 8);
-
-      // Collisions
-      if (st.invuln <= 0) {
-        for (const { ob } of obsMeshes) {
-          if (Math.abs(ob.z - st.z) < 1.0 && Math.abs(LANES[ob.lane] - st.x) < 1.15 && st.y < 1.05) {
-            soundEngine.playIncorrect();
-            st.hearts -= 1;
-            st.invuln = 1.1;
-            if (st.hearts <= 0) {
-              setHud({ distance: Math.round(st.z), docs: st.docsCollected, timeLeft: Math.ceil(st.timeLeft), hearts: 0 });
-              setWon(false);
-              setPhase('result');
-              return;
-            }
+      // Platform top collision
+      for (const p of PLATFORMS) {
+        const halfW = p.w / 2 + 0.28;
+        const topY = p.y + p.h / 2;
+        if (s.x >= p.x - halfW && s.x <= p.x + halfW) {
+          if (s.vy <= 0 && prevY >= topY - 0.15 && s.y <= topY) {
+            s.y = topY;
+            s.vy = 0;
+            s.grounded = true;
           }
         }
       }
 
-      docMeshes.forEach(({ doc, mesh }) => {
-        mesh.rotation.y += dt * 2.5;
-        if (!doc.collected && Math.abs(doc.z - st.z) < 1.3 && Math.abs(LANES[doc.lane] - st.x) < 1.3) {
-          doc.collected = true;
-          mesh.visible = false;
-          st.docsCollected += 1;
+      // Pit fall -> respawn at checkpoint
+      const respawnAtCheckpoint = () => {
+        soundEngine.playIncorrect();
+        s.hearts -= 1;
+        if (s.hearts <= 0) {
+          setWon(false);
+          setPhase('result');
+          return true;
+        }
+        s.x = s.checkpointX;
+        s.y = 2.2;
+        s.vy = 0;
+        s.invuln = 1.4;
+        return false;
+      };
+
+      if (s.y < -3.5) {
+        if (respawnAtCheckpoint()) return;
+      }
+
+      if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
+
+      // Obstacles collision
+      if (s.invuln <= 0) {
+        for (const ob of OBSTACLES) {
+          if (Math.abs(s.x - ob.x) < ob.w * 0.5 + 0.25 && s.y < ob.y + ob.h - 0.08 && s.y + 1.4 > ob.y) {
+            if (respawnAtCheckpoint()) return;
+            break;
+          }
+        }
+      }
+
+      // Checkpoints
+      CHECKPOINTS.forEach((cx, idx) => {
+        if (s.x >= cx && s.checkpointX < cx) {
+          s.checkpointX = cx;
+          cpFlags[idx].material.color.setHex(0x36845b);
+          soundEngine.playSkillUp();
+        }
+      });
+
+      // Documents
+      docMeshes.forEach(({ d, m }) => {
+        m.rotation.y += dt * 2.5;
+        if (!d.collected && Math.hypot(s.x - d.x, s.y + 0.8 - d.y) < 1.15) {
+          d.collected = true;
+          m.visible = false;
+          s.docsCount += 1;
           soundEngine.playXp();
         }
       });
 
-      if (st.z >= COURSE_LENGTH) {
+      // Goal Classroom Reached
+      if (s.x >= GOAL_X - 0.8 && s.y >= 0.4) {
         soundEngine.playCorrect();
-        setHud({ distance: COURSE_LENGTH, docs: st.docsCollected, timeLeft: Math.ceil(st.timeLeft), hearts: st.hearts });
+        setHud({ docs: s.docsCount, timeLeft: Math.ceil(s.timeLeft), hearts: s.hearts, progressPct: 100 });
         setWon(true);
         setPhase('result');
         return;
       }
 
+      // Character animation & camera horizontal follow
+      student.group.position.set(s.x, s.y, 0);
+      student.group.rotation.y = s.facing > 0 ? Math.PI / 2 : -Math.PI / 2;
+      student.group.visible = s.invuln <= 0 || Math.floor(now / 80) % 2 === 0;
+      if (Math.abs(s.vx) > 0.2 && s.grounded) {
+        s.stride += dt * 12;
+        student.leftLeg.rotation.x = Math.sin(s.stride) * 0.6;
+        student.rightLeg.rotation.x = -Math.sin(s.stride) * 0.6;
+      } else {
+        student.leftLeg.rotation.x *= 0.8;
+        student.rightLeg.rotation.x *= 0.8;
+      }
+
+      const targetCamX = Math.max(4, Math.min(GOAL_X - 4, s.x + 3.5));
+      camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 7);
+      camera.lookAt(camera.position.x, 2.2, 0);
+
       setHud({
-        distance: Math.round(st.z),
-        docs: st.docsCollected,
-        timeLeft: Math.ceil(st.timeLeft),
-        hearts: st.hearts,
+        docs: s.docsCount,
+        timeLeft: Math.ceil(s.timeLeft),
+        hearts: s.hearts,
+        progressPct: Math.min(100, Math.max(0, Math.round((s.x / GOAL_X) * 100))),
       });
 
       renderer.render(scene, camera);
@@ -287,42 +360,55 @@ export function DeadlineRush3D({ avatarId, fusionBonuses, graphicsQuality, onCom
     rafId = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(rafId);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
       dispose();
     };
   }, [phase, avatarId, graphicsQuality]);
 
-  const finalScore = hud.distance + hud.docs * 35 + (won ? hud.timeLeft * 10 : 0);
-  const skillPoints = 12 + Math.round(finalScore / 85);
-  const xpEarned = 50 + Math.round(finalScore / 15);
-  const coinsEarned = 35 + hud.docs * 4 + (won ? 45 : 0);
+  const holdKey = (k, active) => {
+    manualKeysRef.current[k] = active;
+  };
+
+  const finalScore = hud.progressPct * 3 + hud.docs * 40 + (won ? hud.timeLeft * 6 : 0);
+  const skillPoints = 14 + Math.round(finalScore / 85);
+  const xpEarned = 55 + Math.round(finalScore / 15);
+  const coinsEarned = 35 + hud.docs * 5 + (won ? 45 : 0);
 
   return (
     <GameShell
       title="Deadline Rush"
-      subtitle="Mission 04 · Central Library Promenade"
-      accentColor="#8C4730"
-      softColor="#FBF0EC"
+      levelLabel="2.5D Platformer"
+      objective="Collect assignment documents, jump obstacles, and reach the Library Classroom before time runs out"
+      tutorialType="platformer"
+      accentColor="#2E648F"
       phase={phase}
-      instructions={`Sprint ${COURSE_LENGTH}m to the Exam Hall before the ${COURSE_SECONDS}s timer expires. Dodge barriers across three lanes and collect missing assignment documents!`}
-      controlsText="A / D or Left / Right Arrows to switch lanes · Space / Up to Jump · S for Reflexes Slow-Motion."
+      instructions="Guide the student across campus platforms and stairs to the Classroom Door before the deadline timer expires. Checkpoints save your progress along the way."
+      controlsText="A/D or Left/Right to Move · Space to Jump · R to Restart · S for Slow-Motion."
       headerStats={
-        <div style={{ display: 'flex', gap: 12, fontSize: '0.84rem', fontWeight: 700 }}>
-          <span>{hud.distance}/{COURSE_LENGTH}m</span>
-          <span>Docs {hud.docs}</span>
-          <span>Shields {hud.hearts}</span>
-          <span style={{ color: hud.timeLeft <= 10 ? '#8C4730' : '#24342F' }}>{hud.timeLeft}s</span>
+        <div style={{ display: 'flex', gap: 10, fontSize: '0.84rem', fontWeight: 700 }}>
+          <span>Docs {hud.docs}/{DOC_COORDS.length}</span>
+          <span>Hearts {hud.hearts}</span>
+          <span>{hud.progressPct}%</span>
+          <span style={{ color: hud.timeLeft <= 12 ? '#8C4730' : '#24342F' }}>{hud.timeLeft}s</span>
         </div>
       }
-      headerActions={
-        <button type="button" className="btn btn-secondary btn-sm" disabled={slowMoLeft <= 0 || slowActive} onClick={triggerSlowMo}>
-          {slowActive ? 'Slow-Mo Active' : `Slow-Mo (${slowMoLeft})`}
-        </button>
+      hintAction={
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn btn-secondary btn-sm" onPointerDown={() => holdKey('a', true)} onPointerUp={() => holdKey('a', false)} onPointerLeave={() => holdKey('a', false)}>Left</button>
+          <button type="button" className="btn btn-secondary btn-sm" onPointerDown={() => holdKey('d', true)} onPointerUp={() => holdKey('d', false)} onPointerLeave={() => holdKey('d', false)}>Right</button>
+          <button type="button" className="btn btn-primary btn-sm" onPointerDown={() => holdKey('jump', true)} onPointerUp={() => holdKey('jump', false)} onPointerLeave={() => holdKey('jump', false)}>Jump</button>
+          {slowMoLeft > 0 && (
+            <button type="button" className="btn btn-secondary btn-sm" disabled={slowActive} onClick={triggerSlowMo}>
+              Slow-Mo ({slowMoLeft})
+            </button>
+          )}
+        </div>
       }
       resultSummary={{
         won,
-        headline: won ? 'Documents Delivered Before Deadline!' : 'Stopped Short of the Exam Hall!',
-        detail: `Covered ${hud.distance}m and recovered ${hud.docs} assignment documents.`,
+        headline: won ? 'Documents Submitted On Time!' : 'Missed the Deadline!',
+        detail: `Collected ${hud.docs} of ${DOC_COORDS.length} assignment documents (${hud.progressPct}% course).`,
         score: finalScore,
         xp: xpEarned,
         coins: coinsEarned,
@@ -347,14 +433,7 @@ export function DeadlineRush3D({ avatarId, fusionBonuses, graphicsQuality, onCom
         })
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div ref={containerRef} style={{ width: '100%', height: 390, borderRadius: 18, overflow: 'hidden', border: '1.5px solid rgba(36,52,47,0.14)' }} />
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => shiftLane(-1)}>Lane Left (A)</button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={triggerJump}>Jump (Space)</button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => shiftLane(1)}>Lane Right (D)</button>
-        </div>
-      </div>
+      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
     </GameShell>
   );
 }
