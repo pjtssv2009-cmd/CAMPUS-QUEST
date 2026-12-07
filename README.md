@@ -1,21 +1,21 @@
 # CAMPUS QUEST — The Ultimate Student Challenge
 
-**Tagline:** *Play. Think. Master. Conquer.*
+**Tagline:** *One Campus. One Crisis. One Champion.*
 
-A complete, offline-ready, light-mode isometric 2.5D college adventure featuring **10 playable HTML5 arcade, puzzle, physics, and strategy games**, a **5-skill Skill Fusion system**, and a **3-stage Campus Championship Arena**.
+A real-time **Three.js / WebGL** 3D light-mode campus adventure game built with React, Vite, procedural PBR architecture, Web Audio synthesis, and LocalStorage persistence.
 
 ---
 
-## Local Setup & Offline Build
+## Setup & Launch Instructions
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173/`.
+Open `http://localhost:5173/` in any WebGL-enabled browser.
 
-### Production Build (Offline Ready)
+### Offline-Ready Production Build
 
 ```bash
 npm run build
@@ -24,33 +24,40 @@ npm run preview
 
 ---
 
-## Campus Locations & Implemented Games
+## Controls
 
-| Campus Building | Games | Primary Skill | Controls |
-| :--- | :--- | :--- | :--- |
-| **Brain Arena (`1`)** | **Memory Matrix**, **Number Fusion** | Memory / Strategy | Mouse/Touch tiles · `Arrows`/`WASD`/Swipe |
-| **Innovation Lab (`2`)** | **Circuit Master**, **Shape Architect** | Logic / Creativity | Click to rotate · Drag & `R` to rotate |
-| **Strategy Zone (`3`)** | **Campus Escape**, **Route Genius** | Strategy / Memory | Click-slide or `Arrows` · `WASD`/`Arrows` |
-| **Sports Arena (`4`)** | **Deadline Dash**, **Tower Builder** | Reflexes / Creativity | `Space`/`Up`/Click Jump · `S` Slow-Mo · `Space`/Click Drop |
-| **Finance Hub (`5`)** | **Money Master** | Strategy | Marketplace basket click/remove |
-| **Knowledge Center (`6`)** | **Knowledge Battle** *(sole quiz game)* | Logic | 4-option click/tap · 15s per round |
-| **Central Garden (`F`)** | **Skill Fusion Matrix** | All 5 Skills | Inspect functional cross-game unlocks |
-| **Championship Arena (`7`)** | **3-Stage Championship** | Memory + Logic + Reflexes | Unlocks after clearing the 6 Core Games |
-
----
-
-## Skill Fusion System
-
-- **Memory:** Grants Sequence Preview replays in *Memory Matrix*.
-- **Logic:** Grants Circuit Hints in *Circuit Master*.
-- **Strategy:** Grants Undo Move in *Campus Escape* and *Number Fusion*.
-- **Creativity:** Grants Shape Placement Hints in *Shape Architect*.
-- **Reflexes:** Grants temporary Slow-Motion (`S` key or button) in *Deadline Dash*.
+- **3D Campus Exploration:**
+  - `WASD` or `Arrow Keys` — Move student character smoothly with building collision & third-person follow camera
+  - `Click` any 3D building or ground ring — Auto-walk to entrance
+  - `E` — Interact with nearby campus building
+  - `1`–`7` — Quick-jump to Mission 01–07 | `8` — Festival Stage
+  - `F` — Open Skill Fusion Matrix | `M` — Mute/Unmute Audio | `Esc` — Pause Menu
+- **Mission Controls:**
+  - **Laser Protocol (`1`):** Click 3D glass mirrors to rotate reflection angles.
+  - **The Locked Lab (`2`):** Click 3D objects in the lab room to inspect clues, collect up to 4 items, set the 3 symbol dials (`SUN → HEX → WAVE`), and unlock the exit door.
+  - **Bridge Engineer (`3`):** Click 3D bridge slots (or slot buttons) within the 5-beam budget, then click **Test Bridge** to drive the delivery truck across.
+  - **Deadline Rush (`4`):** `A`/`D` or `Left`/`Right` arrows to switch lanes · `Space`/`Up` to Jump · `S` for Reflexes Slow-Motion.
+  - **Drone Commander (`5`):** `WASD`/Arrows horizontal flight · `Space` Ascend · `Shift` Descend (or on-screen flight pad).
+  - **Power Crisis (`6`):** Click 3D buildings or relay switches to power all 5 critical campus zones within `120 MW`.
+  - **Knowledge Showdown (`7`):** Click/tap one of 4 answers per timed question against simulated rival `AURA-Sim`.
 
 ---
 
-## Concise Competition Presentation Script
+## Verified Mission List & Living Campus Transformations
 
-> “**CAMPUS QUEST** reimagines college skill-building as a genuine, Monument Valley–inspired isometric arcade adventure—not a static quiz portal. Players explore eight sunlit campus landmarks to play ten distinct HTML5 games: real-time Canvas physics in *Deadline Dash* and *Tower Builder*, deterministic BFS circuits in *Circuit Master*, sliding vehicles in *Campus Escape*, tangram assembly in *Shape Architect*, 2048-style *Number Fusion*, *Route Genius* mazes, *Memory Matrix*, a ₹5,000 *Money Master* shopping simulation, and *Knowledge Battle*—our sole 1v1 quiz duel against simulated bot AURA-Sim.
+1. **Laser Protocol (Innovation Laboratory):** 3 solvable 3D optical laser reflection layouts; unlocks and illuminates the Innovation Lab dome.
+2. **The Locked Lab (Engineering Department):** Raycasted 3D escape room with 4-slot inventory and mechanical symbol lock; opens the Engineering wing.
+3. **Bridge Engineer (Sports Ground & Canal):** 5-beam budget structural puzzle with animated delivery truck test; restores the 3D canal bridge.
+4. **Deadline Rush (Central Library Promenade):** 3-lane 3D third-person campus runner (`560m`, `50s` timer); delivers missing documents.
+5. **Drone Commander (Drone Landing Area):** 6-ring 3D drone obstacle course with battery & altitude controls; docks supply drone on helipad.
+6. **Power Crisis (Energy Control Center):** `120 MW` campus power network redistribution; lights up all campus streetlights.
+7. **Knowledge Showdown (Grand Auditorium):** Sole quiz mission—10 randomized questions from a 25-question bank in a 3D Auditorium duel against simulated rival `AURA-Sim`.
+8. **Innovation Festival Stage:** Unlocks once all 7 missions are restored, launching the orbiting 3D Festival Celebration (`CAMPUS RESTORED`).
+
+---
+
+## Short Competition Presentation Script
+
+> “Hours before the annual Innovation Festival, a campus-wide cascade seals labs, cuts power, breaks the supply bridge, and scatters exam filings. **CAMPUS QUEST** puts you inside a sunlit, Monument Valley–inspired Three.js 3D university where every mission physically restores the world around you.
 >
-> Our core mechanic, **Skill Fusion**, links every game together: skills earned in one building unlock functional abilities like Slow-Motion, Circuit Hints, and Undo Moves inside other games, culminating in a 3-stage **Campus Championship**.”
+> Instead of flat quiz screens, six of our seven missions are genuine 3D WebGL challenges—reflecting laser optics, escaping a raycasted lab, engineering a load-bearing bridge, sprinting down a 3D promenade, piloting a cargo drone through sky rings, and balancing a 120 MW microgrid—alongside one competitive Auditorium Knowledge Showdown against our simulated rival AURA-Sim. Every restored building illuminates and transforms the shared 3D campus in real time until the Innovation Festival launches on the main stage.”

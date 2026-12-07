@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CAMPUS_BUILDINGS,
-  CORE_GAME_IDS,
-  PATH_NODES,
-  findWalkPath,
-} from './data/campusMap';
+  ALL_MISSION_IDS,
+  CAMPUS_LOCATIONS,
+  FESTIVAL_STAGE_LOCATION,
+} from './data/campusWorld';
 import { getSkillFusionBonuses, getSkillLevel, getXpLevel } from './data/skills';
 import { ACHIEVEMENTS } from './data/achievements';
 import {
@@ -18,25 +17,22 @@ import {
 import { soundEngine } from './audio/soundEngine';
 import { MainMenu } from './components/MainMenu';
 import { ProfileSetupModal } from './components/ProfileSetupModal';
-import { CampusMap } from './components/CampusMap';
+import { StoryIntroModal } from './components/StoryIntroModal';
+import { Campus3DWorld } from './components/Campus3DWorld';
 import { Hud } from './components/Hud';
 import { SkillFusionModal } from './components/SkillFusionModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { PauseModal } from './components/PauseModal';
 import { SettingsModal } from './components/SettingsModal';
-import { ZoneSelectorModal } from './components/ZoneSelectorModal';
-import { ChampionshipModal } from './components/ChampionshipModal';
-import { MemoryMatrixGame } from './components/games/MemoryMatrixGame';
-import { CircuitMasterGame } from './components/games/CircuitMasterGame';
-import { NumberFusionGame } from './components/games/NumberFusionGame';
-import { DeadlineDashGame } from './components/games/DeadlineDashGame';
-import { TowerBuilderGame } from './components/games/TowerBuilderGame';
-import { CampusEscapeGame } from './components/games/CampusEscapeGame';
-import { ShapeArchitectGame } from './components/games/ShapeArchitectGame';
-import { RouteGeniusGame } from './components/games/RouteGeniusGame';
-import { MoneyMasterGame } from './components/games/MoneyMasterGame';
-import { KnowledgeBattleGame } from './components/games/KnowledgeBattleGame';
+import { FestivalVictoryModal } from './components/FestivalVictoryModal';
+import { LaserProtocol3D } from './components/missions/LaserProtocol3D';
+import { LockedLab3D } from './components/missions/LockedLab3D';
+import { BridgeEngineer3D } from './components/missions/BridgeEngineer3D';
+import { DeadlineRush3D } from './components/missions/DeadlineRush3D';
+import { DroneCommander3D } from './components/missions/DroneCommander3D';
+import { PowerCrisis3D } from './components/missions/PowerCrisis3D';
+import { KnowledgeShowdown3D } from './components/missions/KnowledgeShowdown3D';
 import { Icon } from './components/Icons';
 
 export default function App() {
@@ -44,10 +40,9 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState(() => loadLeaderboard());
   const [screen, setScreen] = useState('menu'); // 'menu' | 'campus'
   const [showProfileSetup, setShowProfileSetup] = useState(false);
-
-  const [selectedBuilding, setSelectedBuilding] = useState(null);
-  const [activeGameId, setActiveGameId] = useState(null);
-  const [showChampionship, setShowChampionship] = useState(false);
+  const [showStoryIntro, setShowStoryIntro] = useState(false);
+  const [activeMissionId, setActiveMissionId] = useState(null);
+  const [festivalCinematic, setFestivalCinematic] = useState(false);
   const [activeOverlay, setActiveOverlay] = useState(null); // 'fusion' | 'leaderboard' | 'howto' | 'pause' | 'settings'
   const [toasts, setToasts] = useState([]);
 
@@ -59,13 +54,10 @@ export default function App() {
     const p = loadProfile();
     return p ? p.ambientEnabled !== false : true;
   });
-
-  // Walking avatar state
-  const [currentNodeId, setCurrentNodeId] = useState('plaza');
-  const [walkerPos, setWalkerPos] = useState(PATH_NODES.plaza);
-  const [isWalking, setIsWalking] = useState(false);
-  const [facingLeft, setFacingLeft] = useState(false);
-  const walkTimerRef = useRef([]);
+  const [graphicsQuality, setGraphicsQuality] = useState(() => {
+    const p = loadProfile();
+    return p?.graphicsQuality || 'high';
+  });
 
   useEffect(() => {
     soundEngine.setEnabled(soundEnabled);
@@ -99,12 +91,10 @@ export default function App() {
     [profile?.skills]
   );
 
-  const coreClearedCount = useMemo(() => {
-    if (!profile) return 0;
-    return CORE_GAME_IDS.filter((id) => profile.completedGames.includes(id)).length;
+  const festivalUnlocked = useMemo(() => {
+    if (!profile) return false;
+    return ALL_MISSION_IDS.every((id) => profile.completedMissions.includes(id));
   }, [profile]);
-
-  const championshipUnlocked = coreClearedCount >= CORE_GAME_IDS.length;
 
   const toggleSound = () => {
     const next = !soundEnabled;
@@ -118,6 +108,12 @@ export default function App() {
     const next = !ambientEnabled;
     setAmbientEnabled(next);
     if (profile) persistProfile((p) => ({ ...p, ambientEnabled: next }));
+  };
+
+  const toggleGraphics = () => {
+    const next = graphicsQuality === 'high' ? 'low' : 'high';
+    setGraphicsQuality(next);
+    if (profile) persistProfile((p) => ({ ...p, graphicsQuality: next }));
   };
 
   const toggleFullscreen = () => {
@@ -134,163 +130,129 @@ export default function App() {
     const fresh = createFreshProfile({ username, avatarId });
     fresh.soundEnabled = soundEnabled;
     fresh.ambientEnabled = ambientEnabled;
+    fresh.graphicsQuality = graphicsQuality;
     saveProfile(fresh);
     setProfile(fresh);
-    setCurrentNodeId('plaza');
-    setWalkerPos(PATH_NODES.plaza);
     setShowProfileSetup(false);
-    setSelectedBuilding(null);
-    setActiveGameId(null);
-    setShowChampionship(false);
+    setActiveMissionId(null);
+    setFestivalCinematic(false);
     setActiveOverlay(null);
     setScreen('campus');
-    pushToast(`Welcome, ${fresh.username}!`, 'Complete the 6 Core Games to unlock Championship Arena.');
+    setShowStoryIntro(true);
   };
 
-  const handleContinueJourney = () => {
+  const handleContinueAdventure = () => {
     if (!profile) return;
     soundEngine.playClick();
-    setCurrentNodeId('plaza');
-    setWalkerPos(PATH_NODES.plaza);
+    setFestivalCinematic(false);
     setScreen('campus');
   };
 
-  const cancelWalk = () => {
-    walkTimerRef.current.forEach((id) => clearTimeout(id));
-    walkTimerRef.current = [];
-    setIsWalking(false);
-  };
+  const launchFestivalFinale = useCallback(
+    (currentProfile) => {
+      if (!currentProfile) return;
+      soundEngine.playAchievement();
+      const firstFestival = !currentProfile.festivalCompleted;
+      const totalScore = Object.values(currentProfile.bestScores || {}).reduce((a, b) => a + b, 0);
+      const nextAchievements = Array.from(new Set([...currentProfile.achievements, 'festival-restorer']));
+      const nextProfile = {
+        ...currentProfile,
+        xp: currentProfile.xp + (firstFestival ? 200 : 25),
+        coins: currentProfile.coins + (firstFestival ? 150 : 20),
+        achievements: nextAchievements,
+        festivalCompleted: true,
+      };
+      saveProfile(nextProfile);
+      setProfile(nextProfile);
+      setFestivalCinematic(true);
 
-  const openBuildingDestination = useCallback((b) => {
-    if (b.isChampionship) {
-      setShowChampionship(true);
-    } else if (b.gameIds.length === 1) {
-      setActiveGameId(b.gameIds[0]);
-    } else {
-      setSelectedBuilding(b);
-    }
-  }, []);
-
-  const handleSelectBuilding = useCallback(
-    (b) => {
-      if (!profile || activeGameId || selectedBuilding || showChampionship || activeOverlay) return;
-
-      if (b.isChampionship && !championshipUnlocked) {
-        soundEngine.playIncorrect();
-        pushToast(
-          'Championship Arena Locked',
-          `Complete ${CORE_GAME_IDS.length - coreClearedCount} more core game(s) to enter.`,
-          '#8D5B20'
-        );
-        return;
-      }
-
-      soundEngine.playClick();
-      cancelWalk();
-
-      const targetNode = b.nodeId;
-      if (currentNodeId === targetNode) {
-        openBuildingDestination(b);
-        return;
-      }
-
-      const route = findWalkPath(currentNodeId, targetNode);
-      if (route.length <= 1) {
-        setCurrentNodeId(targetNode);
-        setWalkerPos(PATH_NODES[targetNode]);
-        openBuildingDestination(b);
-        return;
-      }
-
-      setIsWalking(true);
-      const stepDelay = 240;
-
-      route.slice(1).forEach((nodeId, idx) => {
-        const timer = setTimeout(() => {
-          const prevNode = PATH_NODES[route[idx]];
-          const nextCoords = PATH_NODES[nodeId];
-          if (nextCoords.x < prevNode.x - 4) setFacingLeft(true);
-          else if (nextCoords.x > prevNode.x + 4) setFacingLeft(false);
-
-          setWalkerPos(nextCoords);
-          setCurrentNodeId(nodeId);
-          soundEngine.playStep();
-
-          if (idx === route.length - 2) {
-            const arriveTimer = setTimeout(() => {
-              setIsWalking(false);
-              openBuildingDestination(b);
-            }, 250);
-            walkTimerRef.current.push(arriveTimer);
-          }
-        }, idx * stepDelay);
-        walkTimerRef.current.push(timer);
+      const updatedBoard = recordLeaderboardRun({
+        username: nextProfile.username,
+        avatarId: nextProfile.avatarId,
+        score: totalScore,
+        mode: 'Campus Restored',
       });
+      setLeaderboard(updatedBoard);
     },
-    [
-      profile,
-      activeGameId,
-      selectedBuilding,
-      showChampionship,
-      activeOverlay,
-      championshipUnlocked,
-      coreClearedCount,
-      currentNodeId,
-      pushToast,
-      openBuildingDestination,
-    ]
+    []
   );
 
-  // Global keyboard shortcuts on campus
-  useEffect(() => {
-    if (screen !== 'campus') return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (activeOverlay) setActiveOverlay(null);
-        else if (selectedBuilding) setSelectedBuilding(null);
-        else if (!activeGameId && !showChampionship) setActiveOverlay('pause');
+  const handleInteractLocation = useCallback(
+    (loc) => {
+      if (!profile || activeMissionId || festivalCinematic || activeOverlay || showStoryIntro) return;
+
+      if (loc.id === FESTIVAL_STAGE_LOCATION.id) {
+        if (!festivalUnlocked) {
+          soundEngine.playIncorrect();
+          pushToast(
+            'Festival Stage Locked',
+            `Restore all ${ALL_MISSION_IDS.length} missions first (${profile.completedMissions.length}/${ALL_MISSION_IDS.length} done).`,
+            '#8D5B20'
+          );
+          return;
+        }
+        launchFestivalFinale(profile);
         return;
       }
-      if (activeGameId || selectedBuilding || showChampionship || activeOverlay) return;
+
+      if (loc.missionId) {
+        soundEngine.playClick();
+        setActiveMissionId(loc.missionId);
+      }
+    },
+    [profile, activeMissionId, festivalCinematic, activeOverlay, showStoryIntro, festivalUnlocked, launchFestivalFinale, pushToast]
+  );
+
+  // Hotkeys 1-8, F, M, Esc
+  useEffect(() => {
+    if (screen !== 'campus') return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        if (activeOverlay) setActiveOverlay(null);
+        else if (!activeMissionId && !festivalCinematic && !showStoryIntro) setActiveOverlay('pause');
+        return;
+      }
+      if (activeMissionId || festivalCinematic || activeOverlay || showStoryIntro) return;
 
       if (['1', '2', '3', '4', '5', '6', '7'].includes(e.key)) {
-        const b = CAMPUS_BUILDINGS[Number(e.key) - 1];
-        if (b) handleSelectBuilding(b);
+        const loc = CAMPUS_LOCATIONS[Number(e.key) - 1];
+        if (loc) handleInteractLocation(loc);
+      } else if (e.key === '8') {
+        handleInteractLocation(FESTIVAL_STAGE_LOCATION);
       } else if (e.key.toLowerCase() === 'f') {
         setActiveOverlay('fusion');
       } else if (e.key.toLowerCase() === 'm') {
         toggleSound();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   });
 
-  // Anti-duplicate reward & progression handler
-  const handleCompleteGame = ({
-    gameId,
+  // Living Campus Engine + Anti-Duplicate Reward Handler
+  const handleCompleteMission = ({
+    missionId,
     skillId,
     skillPoints,
     xp,
     coins,
     score,
     won,
-    isQuizBattle = false,
+    isShowdown = false,
     achievementIds = [],
   }) => {
     if (!profile) return;
 
-    const alreadyCompleted = profile.completedGames.includes(gameId);
-    const prevBest = profile.bestScores[gameId] || 0;
-    const newPersonalBest = score > prevBest;
+    const alreadyRestored = profile.completedMissions.includes(missionId);
+    const prevBest = profile.bestScores[missionId] || 0;
+    const newBest = score > prevBest;
 
-    // Prevent duplicate full rewards on repeated completions of already-cleared games
-    const rewardFactor = !alreadyCompleted && won ? 1 : !alreadyCompleted ? 0.6 : newPersonalBest ? 0.35 : 0.15;
-    const gainedXp = Math.max(10, Math.round(xp * fusionBonuses.xpMultiplier * rewardFactor));
-    const gainedCoins = Math.max(5, Math.round(coins * rewardFactor));
-    const gainedSkillPts = alreadyCompleted ? 2 : skillPoints;
+    const factor = !alreadyRestored && won ? 1 : !alreadyRestored ? 0.5 : newBest ? 0.35 : 0.15;
+    const gainedXp = Math.max(10, Math.round(xp * fusionBonuses.xpMultiplier * factor));
+    const gainedCoins = Math.max(5, Math.round(coins * factor));
+    const gainedSkillPts = alreadyRestored ? 2 : skillPoints;
 
-    const oldXpLevel = getXpLevel(profile.xp).level;
+    const oldXpLv = getXpLevel(profile.xp).level;
     const oldSkillLv = getSkillLevel(profile.skills[skillId] || 0);
 
     const nextSkills = {
@@ -298,23 +260,17 @@ export default function App() {
       [skillId]: (profile.skills[skillId] || 0) + gainedSkillPts,
     };
 
-    const nextCompleted = won && !alreadyCompleted
-      ? [...profile.completedGames, gameId]
-      : profile.completedGames;
+    const nextMissions =
+      won && !alreadyRestored
+        ? [...profile.completedMissions, missionId]
+        : profile.completedMissions;
 
     const nextBestScores = {
       ...profile.bestScores,
-      [gameId]: Math.max(prevBest, score),
+      [missionId]: Math.max(prevBest, score),
     };
 
     const candidateAchievements = new Set([...profile.achievements, ...achievementIds]);
-    if (CORE_GAME_IDS.every((id) => nextCompleted.includes(id))) {
-      candidateAchievements.add('core-six');
-    }
-    if (nextCompleted.length >= 10) {
-      candidateAchievements.add('all-ten');
-    }
-
     const newlyUnlocked = [...candidateAchievements].filter(
       (id) => !profile.achievements.includes(id)
     );
@@ -324,44 +280,41 @@ export default function App() {
       xp: profile.xp + gainedXp,
       coins: profile.coins + gainedCoins,
       skills: nextSkills,
-      completedGames: nextCompleted,
+      completedMissions: nextMissions,
       bestScores: nextBestScores,
       achievements: [...candidateAchievements],
     };
 
     saveProfile(nextProfile);
     setProfile(nextProfile);
-    setActiveGameId(null);
+    setActiveMissionId(null);
 
-    if (isQuizBattle) {
+    if (isShowdown) {
       const updated = recordLeaderboardRun({
         username: nextProfile.username,
         avatarId: nextProfile.avatarId,
         score,
-        mode: 'Knowledge Battle',
+        mode: 'Knowledge Showdown',
       });
       setLeaderboard(updated);
     }
 
     soundEngine.playCoin();
+    const loc = CAMPUS_LOCATIONS.find((l) => l.missionId === missionId);
     pushToast(
-      `+${gainedXp} XP · +${gainedCoins} Coins`,
-      alreadyCompleted
-        ? `Replay complete${newPersonalBest ? ' (New Personal Best!)' : ''}.`
-        : `+${gainedSkillPts} skill points earned!`,
+      won && !alreadyRestored ? `${loc?.name} Restored!` : `+${gainedXp} XP · +${gainedCoins} Coins`,
+      won && !alreadyRestored ? loc?.restoredDesc : `Personal best: ${nextBestScores[missionId]}`,
       '#527D69'
     );
 
-    const newXpLevel = getXpLevel(nextProfile.xp).level;
-    if (newXpLevel > oldXpLevel) {
+    if (getXpLevel(nextProfile.xp).level > oldXpLv) {
       soundEngine.playSkillUp();
-      pushToast(`Level Up! Level ${newXpLevel}`, 'Your campus rank increased.', '#2E648F');
+      pushToast(`Level Up! Level ${getXpLevel(nextProfile.xp).level}`, 'Your campus rank increased.', '#2E648F');
     }
 
-    const newSkillLv = getSkillLevel(nextSkills[skillId]);
-    if (newSkillLv > oldSkillLv) {
+    if (getSkillLevel(nextSkills[skillId]) > oldSkillLv) {
       soundEngine.playSkillUp();
-      pushToast('Skill Fusion Upgraded!', `Level ${newSkillLv} ability unlocked.`, '#5C569E');
+      pushToast('Skill Fusion Upgraded!', `New functional bonus unlocked.`, '#5C569E');
     }
 
     if (newlyUnlocked.length > 0) {
@@ -371,35 +324,10 @@ export default function App() {
         if (ach) pushToast(`Achievement: ${ach.title}`, ach.description, '#8D5B20');
       });
     }
-  };
 
-  const handleCompleteChampionship = ({ total, title }) => {
-    if (!profile) return;
-    const firstTime = !profile.championshipTitle;
-    const bonusXp = firstTime ? 180 : 35;
-    const bonusCoins = firstTime ? 150 : 25;
-
-    const nextAchievements = Array.from(new Set([...profile.achievements, 'championship-cleared']));
-    const nextProfile = {
-      ...profile,
-      xp: profile.xp + bonusXp,
-      coins: profile.coins + bonusCoins,
-      achievements: nextAchievements,
-      championshipTitle: title,
-      championshipBest: Math.max(profile.championshipBest || 0, total),
-    };
-
-    saveProfile(nextProfile);
-    setProfile(nextProfile);
-
-    const updated = recordLeaderboardRun({
-      username: nextProfile.username,
-      avatarId: nextProfile.avatarId,
-      score: total,
-      mode: 'Campus Championship',
-      title,
-    });
-    setLeaderboard(updated);
+    if (!alreadyRestored && nextMissions.length >= ALL_MISSION_IDS.length) {
+      pushToast('All 7 Campus Locations Restored!', 'Head to Festival Stage [8] to launch the Innovation Festival!', '#3D6251');
+    }
   };
 
   return (
@@ -408,11 +336,12 @@ export default function App() {
         <MainMenu
           savedProfile={profile}
           soundEnabled={soundEnabled}
-          onStartJourney={() => {
+          graphicsQuality={graphicsQuality}
+          onStartAdventure={() => {
             soundEngine.playClick();
             setShowProfileSetup(true);
           }}
-          onContinueJourney={handleContinueJourney}
+          onContinueAdventure={handleContinueAdventure}
           onOpenHowToPlay={() => {
             soundEngine.playClick();
             setActiveOverlay('howto');
@@ -426,111 +355,122 @@ export default function App() {
             setActiveOverlay('settings');
           }}
           onToggleSound={toggleSound}
-          onToggleFullscreen={toggleFullscreen}
         />
       )}
 
       {screen === 'campus' && profile && (
         <>
-          <Hud
-            profile={profile}
-            coreClearedCount={coreClearedCount}
-            soundEnabled={soundEnabled}
-            onToggleSound={toggleSound}
-            onOpenSkillFusion={() => {
-              soundEngine.playClick();
-              setActiveOverlay('fusion');
-            }}
-            onOpenLeaderboard={() => {
-              soundEngine.playClick();
-              setActiveOverlay('leaderboard');
-            }}
-            onOpenSettings={() => {
-              soundEngine.playClick();
-              setActiveOverlay('settings');
-            }}
-            onOpenPause={() => {
-              soundEngine.playClick();
-              setActiveOverlay('pause');
-            }}
-            onToggleFullscreen={toggleFullscreen}
-          />
+          {!festivalCinematic && (
+            <Hud
+              profile={profile}
+              soundEnabled={soundEnabled}
+              festivalUnlocked={festivalUnlocked}
+              onToggleSound={toggleSound}
+              onOpenSkillFusion={() => {
+                soundEngine.playClick();
+                setActiveOverlay('fusion');
+              }}
+              onOpenLeaderboard={() => {
+                soundEngine.playClick();
+                setActiveOverlay('leaderboard');
+              }}
+              onOpenSettings={() => {
+                soundEngine.playClick();
+                setActiveOverlay('settings');
+              }}
+              onOpenPause={() => {
+                soundEngine.playClick();
+                setActiveOverlay('pause');
+              }}
+            />
+          )}
 
-          <CampusMap
-            avatarId={profile.avatarId}
-            username={profile.username}
-            walkerPos={walkerPos}
-            isWalking={isWalking}
-            facingLeft={facingLeft}
-            completedGames={profile.completedGames}
-            coreClearedCount={coreClearedCount}
-            championshipUnlocked={championshipUnlocked}
-            onSelectBuilding={handleSelectBuilding}
-            onOpenSkillFusion={() => {
-              soundEngine.playClick();
-              setActiveOverlay('fusion');
-            }}
-          />
+          {/* Shared Live 3D Campus World (unmounted cleanly when inside a 3D mission to keep 1 WebGL context active!) */}
+          {!activeMissionId && (
+            <Campus3DWorld
+              avatarId={profile.avatarId}
+              completedMissions={profile.completedMissions}
+              festivalUnlocked={festivalUnlocked}
+              festivalActive={festivalCinematic}
+              graphicsQuality={graphicsQuality}
+              onInteractLocation={handleInteractLocation}
+            />
+          )}
         </>
       )}
 
-      {/* Building Multi-Game Selector */}
-      {selectedBuilding && profile && (
-        <ZoneSelectorModal
-          building={selectedBuilding}
-          profile={profile}
-          onSelectGame={(gameId) => {
-            soundEngine.playClick();
-            setSelectedBuilding(null);
-            setActiveGameId(gameId);
-          }}
-          onClose={() => setSelectedBuilding(null)}
+      {/* 7 Real-Time 3D Missions */}
+      {activeMissionId === 'laser-protocol' && profile && (
+        <LaserProtocol3D
+          fusionBonuses={fusionBonuses}
+          graphicsQuality={graphicsQuality}
+          onComplete={handleCompleteMission}
+          onExit={() => setActiveMissionId(null)}
+        />
+      )}
+      {activeMissionId === 'locked-lab' && profile && (
+        <LockedLab3D
+          graphicsQuality={graphicsQuality}
+          onComplete={handleCompleteMission}
+          onExit={() => setActiveMissionId(null)}
+        />
+      )}
+      {activeMissionId === 'bridge-engineer' && profile && (
+        <BridgeEngineer3D
+          graphicsQuality={graphicsQuality}
+          onComplete={handleCompleteMission}
+          onExit={() => setActiveMissionId(null)}
+        />
+      )}
+      {activeMissionId === 'deadline-rush' && profile && (
+        <DeadlineRush3D
+          avatarId={profile.avatarId}
+          fusionBonuses={fusionBonuses}
+          graphicsQuality={graphicsQuality}
+          onComplete={handleCompleteMission}
+          onExit={() => setActiveMissionId(null)}
+        />
+      )}
+      {activeMissionId === 'drone-commander' && profile && (
+        <DroneCommander3D
+          graphicsQuality={graphicsQuality}
+          onComplete={handleCompleteMission}
+          onExit={() => setActiveMissionId(null)}
+        />
+      )}
+      {activeMissionId === 'power-crisis' && profile && (
+        <PowerCrisis3D
+          graphicsQuality={graphicsQuality}
+          onComplete={handleCompleteMission}
+          onExit={() => setActiveMissionId(null)}
+        />
+      )}
+      {activeMissionId === 'knowledge-showdown' && profile && (
+        <KnowledgeShowdown3D
+          avatarId={profile.avatarId}
+          username={profile.username}
+          graphicsQuality={graphicsQuality}
+          onComplete={handleCompleteMission}
+          onExit={() => setActiveMissionId(null)}
         />
       )}
 
-      {/* All 10 Playable Games */}
-      {activeGameId === 'memory-matrix' && profile && (
-        <MemoryMatrixGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'circuit-master' && profile && (
-        <CircuitMasterGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'number-fusion' && profile && (
-        <NumberFusionGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'deadline-dash' && profile && (
-        <DeadlineDashGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'tower-builder' && profile && (
-        <TowerBuilderGame onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'campus-escape' && profile && (
-        <CampusEscapeGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'shape-architect' && profile && (
-        <ShapeArchitectGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'route-genius' && profile && (
-        <RouteGeniusGame onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'money-master' && profile && (
-        <MoneyMasterGame onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
-      )}
-      {activeGameId === 'knowledge-battle' && profile && (
-        <KnowledgeBattleGame username={profile.username} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      {/* Story Briefing & Final Festival Victory */}
+      {showStoryIntro && profile && (
+        <StoryIntroModal username={profile.username} onBegin={() => setShowStoryIntro(false)} />
       )}
 
-      {/* Championship Arena Finale */}
-      {showChampionship && profile && (
-        <ChampionshipModal
+      {festivalCinematic && profile && (
+        <FestivalVictoryModal
           profile={profile}
-          fusionBonuses={fusionBonuses}
-          onCompleteChampionship={handleCompleteChampionship}
+          onKeepExploring={() => setFestivalCinematic(false)}
           onReplay={() => {
-            setShowChampionship(false);
-            setTimeout(() => setShowChampionship(true), 20);
+            clearProfile();
+            setProfile(null);
+            setFestivalCinematic(false);
+            setScreen('menu');
+            setShowProfileSetup(true);
           }}
-          onClose={() => setShowChampionship(false)}
         />
       )}
 
@@ -551,8 +491,10 @@ export default function App() {
         <SettingsModal
           soundEnabled={soundEnabled}
           ambientEnabled={ambientEnabled}
+          graphicsQuality={graphicsQuality}
           onToggleSound={toggleSound}
           onToggleAmbient={toggleAmbient}
+          onToggleGraphics={toggleGraphics}
           onToggleFullscreen={toggleFullscreen}
           onResetProfile={
             profile
@@ -573,6 +515,7 @@ export default function App() {
           profile={profile}
           onResume={() => setActiveOverlay(null)}
           onOpenHowToPlay={() => setActiveOverlay('howto')}
+          onOpenSettings={() => setActiveOverlay('settings')}
           onReturnToMenu={() => {
             setActiveOverlay(null);
             setScreen('menu');

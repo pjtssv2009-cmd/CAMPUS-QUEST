@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { ACHIEVEMENTS } from '../data/achievements';
-import { GAMES_REGISTRY } from '../data/campusMap';
+import { CAMPUS_LOCATIONS } from '../data/campusWorld';
 import { AvatarPortrait } from './StudentAvatar';
 import { Icon } from './Icons';
 
 export function LeaderboardModal({ leaderboard, profile, onClose }) {
-  const [tab, setTab] = useState('ranks'); // 'ranks' | 'bests' | 'achievements'
+  const [tab, setTab] = useState('ranks'); // 'ranks' | 'missions' | 'achievements'
   const unlocked = profile?.achievements || [];
 
   return (
@@ -16,7 +16,7 @@ export function LeaderboardModal({ leaderboard, profile, onClose }) {
             <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#8D5B20', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
               Local Device Records
             </div>
-            <h2>Leaderboard & Achievements</h2>
+            <h2>Leaderboard & Campus Restoration</h2>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
             <Icon name="close" size={16} />
@@ -30,8 +30,8 @@ export function LeaderboardModal({ leaderboard, profile, onClose }) {
               Local Leaderboard ({leaderboard.length})
             </button>
             {profile && (
-              <button type="button" className={tab === 'bests' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'} onClick={() => setTab('bests')}>
-                Personal Bests ({profile.completedGames.length}/10)
+              <button type="button" className={tab === 'missions' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'} onClick={() => setTab('missions')}>
+                Mission Status ({profile.completedMissions.length}/7)
               </button>
             )}
             <button type="button" className={tab === 'achievements' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'} onClick={() => setTab('achievements')}>
@@ -42,11 +42,11 @@ export function LeaderboardModal({ leaderboard, profile, onClose }) {
           {tab === 'ranks' && (
             <>
               <p style={{ fontSize: '0.85rem', color: '#5A6B65' }}>
-                Local browser records from completed Knowledge Battles and Campus Championship runs (not an online global ranking).
+                Local browser records from completed Knowledge Showdowns and Festival Restorations (not a global online ranking).
               </p>
               {leaderboard.length === 0 ? (
                 <div style={{ padding: 28, borderRadius: 16, backgroundColor: '#F5F4EF', textAlign: 'center', color: '#5A6B65' }}>
-                  No saved scores yet. Complete Knowledge Battle or the Campus Championship to record your score!
+                  No local scores recorded yet. Complete Knowledge Showdown or restore the Innovation Festival!
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -68,9 +68,7 @@ export function LeaderboardModal({ leaderboard, profile, onClose }) {
                         <AvatarPortrait avatarId={entry.avatarId} size={38} />
                         <div>
                           <div style={{ fontWeight: 800 }}>{entry.username}</div>
-                          <div style={{ fontSize: '0.78rem', color: '#5A6B65' }}>
-                            {entry.mode}{entry.title ? ` · ${entry.title}` : ''}
-                          </div>
+                          <div style={{ fontSize: '0.78rem', color: '#5A6B65' }}>{entry.mode}</div>
                         </div>
                       </div>
                       <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>{entry.score} pts</div>
@@ -81,14 +79,14 @@ export function LeaderboardModal({ leaderboard, profile, onClose }) {
             </>
           )}
 
-          {tab === 'bests' && profile && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10 }}>
-              {Object.values(GAMES_REGISTRY).map((g) => {
-                const done = profile.completedGames.includes(g.id);
-                const best = profile.bestScores[g.id] || 0;
+          {tab === 'missions' && profile && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 10 }}>
+              {CAMPUS_LOCATIONS.map((loc) => {
+                const done = profile.completedMissions.includes(loc.missionId);
+                const best = profile.bestScores[loc.missionId] || 0;
                 return (
                   <div
-                    key={g.id}
+                    key={loc.id}
                     style={{
                       padding: '12px 14px',
                       borderRadius: 14,
@@ -96,9 +94,12 @@ export function LeaderboardModal({ leaderboard, profile, onClose }) {
                       border: `1px solid ${done ? '#527D69' : 'rgba(36,52,47,0.1)'}`,
                     }}
                   >
-                    <div style={{ fontWeight: 800, fontSize: '0.94rem' }}>{g.title}</div>
-                    <div style={{ fontSize: '0.78rem', color: '#5A6B65' }}>
-                      {done ? 'Completed' : 'Not yet cleared'} · Best: <strong>{best}</strong>
+                    <div style={{ fontWeight: 800, fontSize: '0.94rem' }}>{loc.missionTitle}</div>
+                    <div style={{ fontSize: '0.78rem', color: '#4D5E58', marginTop: 2 }}>
+                      {done ? loc.restoredDesc : loc.crisisDesc}
+                    </div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#527D69', marginTop: 4 }}>
+                      {done ? `Restored · Best Score: ${best}` : 'Crisis Active'}
                     </div>
                   </div>
                 );

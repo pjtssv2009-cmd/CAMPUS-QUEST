@@ -1,64 +1,64 @@
-// Connected 5-Skill Fusion System: Memory, Logic, Strategy, Creativity, Reflexes
+// Connected 5-Skill Fusion System aligned with the 7 3D Campus Missions
 
 export const SKILL_DEFINITIONS = [
   {
-    id: 'memory',
-    name: 'Memory',
-    gamesLabel: 'Memory Matrix & Route Genius',
+    id: 'logic',
+    name: 'Logic',
+    gamesLabel: 'Laser Protocol & Knowledge Showdown',
     color: '#B9B5E8',
     deepColor: '#5C569E',
     softColor: '#F1F0FA',
-    shortDesc: 'Pattern retention, spatial recall & sequence accuracy.',
-    fusionEffect: 'Grants +1 Sequence Preview replay charge in Memory Matrix & Championship.',
-    targetGame: 'Memory Matrix',
-  },
-  {
-    id: 'logic',
-    name: 'Logic',
-    gamesLabel: 'Circuit Master & Knowledge Battle',
-    color: '#A8CBE8',
-    deepColor: '#2E648F',
-    softColor: '#EDF5FC',
-    shortDesc: 'Circuit connectivity, deduction & analytical precision.',
-    fusionEffect: 'Unlocks 1 Circuit Hint (rotates a required piece) in Circuit Master & Championship.',
-    targetGame: 'Circuit Master',
+    shortDesc: 'Optical path deduction, systems diagnostics & rapid recall.',
+    fusionEffect: 'Unlocks Mirror Hints in Laser Protocol (aligns an unaligned mirror).',
+    targetGame: 'Laser Protocol',
   },
   {
     id: 'strategy',
     name: 'Strategy',
-    gamesLabel: 'Campus Escape, Number Fusion & Money Master',
-    color: '#E8B77C',
-    deepColor: '#8D5B20',
-    softColor: '#FCF4E8',
-    shortDesc: 'Lookahead planning, numeric merging & budget trade-offs.',
-    fusionEffect: 'Unlocks Undo Move charges in Campus Escape & Number Fusion.',
-    targetGame: 'Campus Escape & Number Fusion',
+    gamesLabel: 'Power Crisis & The Locked Lab',
+    color: '#A8CBE8',
+    deepColor: '#2E648F',
+    softColor: '#EDF5FC',
+    shortDesc: 'Grid load balancing, resource routing & escape-room deduction.',
+    fusionEffect: 'Boosts cross-mission XP multiplier (+10% to +30%) across campus.',
+    targetGame: 'All 3D Missions',
   },
   {
     id: 'creativity',
     name: 'Creativity',
-    gamesLabel: 'Shape Architect & Tower Builder',
-    color: '#B9D8B4',
-    deepColor: '#3C6A44',
-    softColor: '#ECF6EA',
-    shortDesc: 'Geometric synthesis, spatial fit & structural balance.',
-    fusionEffect: 'Unlocks 1 Shape Placement Hint in Shape Architect.',
-    targetGame: 'Shape Architect',
+    gamesLabel: 'Bridge Engineer',
+    color: '#E8B77C',
+    deepColor: '#8D5B20',
+    softColor: '#FCF4E8',
+    shortDesc: 'Structural synthesis, span support & architectural design.',
+    fusionEffect: 'Amplifies restoration coin & XP rewards across all campus zones.',
+    targetGame: 'Living Campus Rewards',
   },
   {
     id: 'reflexes',
     name: 'Reflexes',
-    gamesLabel: 'Deadline Dash & Tower Builder',
+    gamesLabel: 'Deadline Rush & Drone Commander',
     color: '#D99A83',
     deepColor: '#8C4730',
     softColor: '#FBF0EC',
-    shortDesc: 'Real-time timing, jump control & precision drops.',
-    fusionEffect: 'Unlocks Slow-Motion Focus (press S or button) in Deadline Dash & Championship.',
-    targetGame: 'Deadline Dash',
+    shortDesc: '3D lane dodging, jump timing & aerial drone navigation.',
+    fusionEffect: 'Unlocks Slow-Motion Focus (press S or button) in Deadline Rush.',
+    targetGame: 'Deadline Rush',
+  },
+  {
+    id: 'memory',
+    name: 'Memory',
+    gamesLabel: 'The Locked Lab & Knowledge Showdown',
+    color: '#B9D8B4',
+    deepColor: '#3C6A44',
+    softColor: '#ECF6EA',
+    shortDesc: 'Clue retention, symbol sequence recall & academic mastery.',
+    fusionEffect: 'Contributes to Polymath & Apex Fusion XP multipliers.',
+    targetGame: 'All 3D Missions',
   },
 ];
 
-export const SKILL_THRESHOLDS = [0, 15, 35, 65];
+export const SKILL_THRESHOLDS = [0, 14, 32, 60];
 
 export function getSkillLevel(points = 0) {
   if (points >= SKILL_THRESHOLDS[3]) return 3;
@@ -91,7 +91,7 @@ export function getSkillFusionBonuses(skills = {}) {
   let synergyTier = 'Initiate';
   let xpMultiplier = 1;
 
-  if (masterCount >= 5) {
+  if (masterCount >= 4) {
     synergyTier = 'Apex Fusion';
     xpMultiplier = 1.3;
   } else if (unlockedCount >= 3) {
@@ -114,12 +114,11 @@ export function getSkillFusionBonuses(skills = {}) {
     masterCount,
     synergyTier,
     xpMultiplier,
-    // Functional gameplay abilities:
-    memoryPreviewCharges: memoryLv >= 2 ? 2 : memoryLv >= 1 ? 1 : 0,
     circuitHintCharges: logicLv >= 2 ? 2 : logicLv >= 1 ? 1 : 0,
-    undoCharges: strategyLv >= 2 ? 2 : strategyLv >= 1 ? 1 : 0,
-    shapeHintCharges: creativityLv >= 2 ? 2 : creativityLv >= 1 ? 1 : 0,
     slowMoCharges: reflexesLv >= 2 ? 2 : reflexesLv >= 1 ? 1 : 0,
+    memoryPreviewCharges: memoryLv >= 1 ? 1 : 0,
+    undoCharges: strategyLv >= 1 ? 1 : 0,
+    shapeHintCharges: creativityLv >= 1 ? 1 : 0,
   };
 }
 

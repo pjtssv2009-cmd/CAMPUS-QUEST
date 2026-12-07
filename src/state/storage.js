@@ -1,72 +1,42 @@
-const PROFILE_KEY = 'campus_quest_profile_v2';
-const LEADERBOARD_KEY = 'campus_quest_leaderboard_v2';
+const PROFILE_KEY = 'campus_quest_3d_profile_v1';
+const LEADERBOARD_KEY = 'campus_quest_3d_leaderboard_v1';
 
 export const AVATAR_OPTIONS = [
   {
     id: 'aria',
     name: 'Aria',
-    role: 'AI & Systems Lead',
+    role: 'Photonics & Systems Lead',
     accent: '#527D69',
     coat: '#B9D8B4',
     hair: '#24342F',
     skin: '#F0C7A8',
-    motif: 'Masters circuits, memory matrices, and clean architecture.',
+    motif: 'Restores lab optics, microgrids, and festival circuits.',
   },
   {
     id: 'rohan',
     name: 'Rohan',
-    role: 'Algorithm Strategist',
+    role: 'Structural & Escape Ace',
     accent: '#2E648F',
     coat: '#A8CBE8',
     hair: '#1E2A33',
     skin: '#D6A17E',
-    motif: 'Excels at sliding puzzles, pathfinding, and speed runs.',
+    motif: 'Solves mechanical locks, bridges, and rapid sprint courses.',
   },
   {
     id: 'mira',
     name: 'Mira',
-    role: 'Design & Finance Ace',
+    role: 'Autonomous Drone & Quiz Lead',
     accent: '#8D5B20',
     coat: '#E8B77C',
     hair: '#3F2B26',
     skin: '#E6B693',
-    motif: 'Balances geometric design, tower drops, and smart budgets.',
-  },
-  {
-    id: 'kabir',
-    name: 'Kabir',
-    role: 'Robotics & Vision',
-    accent: '#5C569E',
-    coat: '#B9B5E8',
-    hair: '#1B2228',
-    skin: '#C8926E',
-    motif: 'Engineers hardware logic gates and spatial escape routes.',
-  },
-  {
-    id: 'zoya',
-    name: 'Zoya',
-    role: 'Cloud & Security',
-    accent: '#8C4730',
-    coat: '#D99A83',
-    hair: '#2A1D1B',
-    skin: '#E2B08C',
-    motif: 'Keeps sprint reflexes sharp and resource plans resilient.',
-  },
-  {
-    id: 'dev',
-    name: 'Dev',
-    role: 'Arcade Architect',
-    accent: '#3C6A44',
-    coat: '#A6D4C2',
-    hair: '#232C28',
-    skin: '#D8A47F',
-    motif: 'Loves high-score physics dashes and 2048 number fusions.',
+    motif: 'Pilots campus supply drones and commands auditorium podiums.',
   },
 ];
 
 export function createFreshProfile({ username, avatarId }) {
   return {
-    id: `cq_${Date.now()}`,
+    id: `cq3d_${Date.now()}`,
     username: username.trim() || 'Explorer',
     avatarId: avatarId || 'aria',
     xp: 0,
@@ -78,13 +48,13 @@ export function createFreshProfile({ username, avatarId }) {
       creativity: 0,
       reflexes: 0,
     },
-    completedGames: [], // array of gameIds
-    bestScores: {}, // { [gameId]: number }
+    completedMissions: [],
+    bestScores: {},
     achievements: [],
-    championshipTitle: null,
-    championshipBest: 0,
+    festivalCompleted: false,
     soundEnabled: true,
     ambientEnabled: true,
+    graphicsQuality: 'high',
     createdAt: new Date().toISOString(),
   };
 }
@@ -105,7 +75,7 @@ export function saveProfile(profile) {
   try {
     window.localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
   } catch {
-    // Ignore quota errors
+    // Ignore
   }
 }
 
@@ -138,7 +108,6 @@ export function recordLeaderboardRun(entry) {
       avatarId: entry.avatarId,
       score: entry.score,
       mode: entry.mode,
-      title: entry.title || '',
       recordedAt: new Date().toISOString(),
     },
   ]

@@ -17,13 +17,13 @@ export function ProfileSetupModal({ onConfirm, onCancel }) {
 
   return (
     <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="Create Student Explorer Profile">
-      <form className="game-panel" style={{ maxWidth: 780 }} onSubmit={handleSubmit}>
+      <form className="game-panel game-panel-narrow" onSubmit={handleSubmit}>
         <div className="panel-header">
           <div>
             <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#527D69', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
-              New Explorer Profile
+              New Adventure Profile
             </div>
-            <h2>Choose Your 3D Character</h2>
+            <h2>Choose Your Student Explorer</h2>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel} aria-label="Close">
             <Icon name="close" size={16} />
@@ -32,10 +32,7 @@ export function ProfileSetupModal({ onConfirm, onCancel }) {
 
         <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div>
-            <label
-              htmlFor="cq-username"
-              style={{ display: 'block', fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}
-            >
+            <label htmlFor="cq-username" style={{ display: 'block', fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}>
               Display Name
             </label>
             <input
@@ -60,7 +57,7 @@ export function ProfileSetupModal({ onConfirm, onCancel }) {
 
           <div>
             <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 10 }}>
-              Select One of 6 Stylized Student Avatars
+              Select Student Avatar Preset
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
               {AVATAR_OPTIONS.map((av) => {
@@ -82,7 +79,7 @@ export function ProfileSetupModal({ onConfirm, onCancel }) {
                       textAlign: 'center',
                     }}
                   >
-                    <AvatarPortrait avatarId={av.id} size={62} />
+                    <AvatarPortrait avatarId={av.id} size={64} />
                     <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#24342F' }}>{av.name}</div>
                     <div style={{ fontSize: '0.74rem', fontWeight: 700, color: av.accent }}>{av.role}</div>
                     <div style={{ fontSize: '0.72rem', color: '#5A6B65' }}>{av.motif}</div>
@@ -98,7 +95,7 @@ export function ProfileSetupModal({ onConfirm, onCancel }) {
             Back
           </button>
           <button type="submit" className="btn btn-primary">
-            <span>Enter Campus</span>
+            <span>Begin Story Briefing</span>
             <Icon name="arrow-right" size={16} />
           </button>
         </div>

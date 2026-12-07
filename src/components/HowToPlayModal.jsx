@@ -20,30 +20,30 @@ export function HowToPlayModal({ onClose }) {
 
         <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ padding: '14px 16px', borderRadius: 14, backgroundColor: '#F5F4EF' }}>
-            <h4 style={{ marginBottom: 4 }}>1. Explore the Campus Map</h4>
+            <h4 style={{ marginBottom: 4 }}>1. Explore the 3D Campus</h4>
             <p style={{ fontSize: '0.9rem', color: '#4D5E58' }}>
-              Click any building (or press keys <strong>1–6</strong>) to walk your student avatar along the stone paths and launch its interactive games. Click the <strong>Central Garden</strong> (or press <strong>F</strong>) to inspect Skill Fusion.
+              Move using <strong>WASD</strong> or <strong>Arrow Keys</strong>, or click any 3D building to auto-walk to its entrance. Press <strong>E</strong> (or keys <strong>1–7</strong>) to enter a mission.
             </p>
           </div>
 
           <div style={{ padding: '14px 16px', borderRadius: 14, backgroundColor: '#F1F0FA' }}>
-            <h4 style={{ marginBottom: 4 }}>2. Master 10 Distinct Games</h4>
+            <h4 style={{ marginBottom: 4 }}>2. Restore 7 Living Campus Missions</h4>
             <p style={{ fontSize: '0.9rem', color: '#4D5E58' }}>
-              Play 9 pure skill-based arcade, puzzle, physics, and strategy games (Memory Matrix, Circuit Master, Campus Escape, Shape Architect, Deadline Dash, Tower Builder, Route Genius, Number Fusion, Money Master) plus Knowledge Battle—the sole 1v1 quiz duel.
+              Solve 3D optical lasers, escape a locked engineering lab, build a canal bridge, sprint the exam promenade, pilot a cargo drone, rebalance campus power, and win the Auditorium Knowledge Showdown.
             </p>
           </div>
 
           <div style={{ padding: '14px 16px', borderRadius: 14, backgroundColor: '#EDF5FC' }}>
-            <h4 style={{ marginBottom: 4 }}>3. Unlock Skill Fusion Abilities</h4>
+            <h4 style={{ marginBottom: 4 }}>3. Watch the Campus Transform</h4>
             <p style={{ fontSize: '0.9rem', color: '#4D5E58' }}>
-              Earning Memory, Logic, Strategy, Creativity, and Reflexes unlocks real functional advantages—Sequence Replays, Circuit Hints, Puzzle Undos, Shape Placement Hints, and Slow-Motion Focus.
+              Each completed mission visibly restores the 3D campus—unlocking buildings, rebuilding the canal bridge, docking the supply drone, and turning on campus streetlights.
             </p>
           </div>
 
           <div style={{ padding: '14px 16px', borderRadius: 14, backgroundColor: '#ECF6EA' }}>
-            <h4 style={{ marginBottom: 4 }}>4. Conquer Championship Arena (Key 7)</h4>
+            <h4 style={{ marginBottom: 4 }}>4. Launch the Innovation Festival</h4>
             <p style={{ fontSize: '0.9rem', color: '#4D5E58' }}>
-              Complete the 6 Core Games (Memory Matrix, Circuit Master, Deadline Dash, Tower Builder, Number Fusion, Knowledge Battle) to unlock the 3-stage Championship Gauntlet.
+              Once all seven missions are restored, head to the Festival Stage (Key <strong>8</strong>) to trigger the grand 3D Festival Celebration.
             </p>
           </div>
         </div>
