@@ -1,421 +1,845 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as THREE from 'three';
-import { createOrthoViewport } from '../../engine/threeUtils';
-import { makeGlassMaterial, makeMaterial } from '../../engine/builders3d';
-import { getConcretePBR, getStonePavingPBR } from '../../engine/textures';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameShell } from '../GameShell';
-import { soundEngine } from '../../audio/soundEngine';
+import {
+  ParticlePool,
+  fillRoundedRect,
+  gameSfx,
+  getMissionBest,
+  saveMissionBest,
+  syncCanvasSize,
+} from '../../engine/canvas2d';
+
+// Optical bounce physics on '/' (mode 0) and '\' (mode 1)
+function bounceDir(dir, mode) {
+  if (mode === 0) {
+    // '/'
+    if (dir === 'E') return 'N';
+    if (dir === 'N') return 'E';
+    if (dir === 'W') return 'S';
+    if (dir === 'S') return 'W';
+  } else {
+    // '\'
+    if (dir === 'E') return 'S';
+    if (dir === 'S') return 'E';
+    if (dir === 'W') return 'N';
+    if (dir === 'N') return 'W';
+  }
+  return dir;
+}
+
+const STEP = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 
 export const LASER_LEVELS = [
   {
-    name: 'Level 1 · Dual Prism Intro',
-    size: 5,
-    emitter: { r: 2, c: 0, dir: 1 },
-    obstacles: [[1, 1], [3, 3]],
-    receivers: [[0, 4]],
-    mirrors: [
-      { id: 'm1', r: 2, c: 2, kind: '\\', sol: '/' },
-      { id: 'm2', r: 0, c: 2, kind: '\\', sol: '/' },
+    id: 1,
+    name: 'Level 1 · Single Mirror Alignment',
+    subtitle: 'Rotate the optical mirror so the amber beam bypasses the steel baffle into the lock receiver.',
+    cols: 7,
+    rows: 5,
+    parMoves: 1,
+    emitters: [{ x: 0, y: 3, dir: 'E', color: 'amber' }],
+    receivers: [{ id: 'r1', x: 4, y: 0, color: 'amber', label: 'Vault Lock' }],
+    obstacles: [
+      [5, 3],
+      [2, 1],
+      [4, 4],
     ],
+    splitters: [],
+    mirrors: [
+      { id: 'm1', x: 4, y: 3, mode: 1, solveMode: 0 }, // Starts '\', solve '/'
+    ],
+    sliders: [],
   },
   {
-    name: 'Level 2 · Split Optics',
-    size: 5,
-    emitter: { r: 4, c: 0, dir: 1 },
-    obstacles: [[4, 3], [2, 1], [1, 3]],
-    receivers: [[0, 4]],
-    mirrors: [
-      { id: 'm1', r: 4, c: 2, kind: '\\', sol: '/' },
-      { id: 'm2', r: 2, c: 2, kind: '\\', sol: '/' },
-      { id: 'm3', r: 2, c: 4, kind: '\\', sol: '/' },
+    id: 2,
+    name: 'Level 2 · Dichroic Beam Splitter',
+    subtitle: 'Route both split colors simultaneously—Amber passes straight while Sky Light splits north.',
+    cols: 8,
+    rows: 6,
+    parMoves: 3,
+    emitters: [{ x: 0, y: 3, dir: 'E', color: 'amber' }],
+    receivers: [
+      { id: 'r1', x: 7, y: 1, color: 'amber', label: 'Amber Lock' },
+      { id: 'r2', x: 0, y: 1, color: 'sky', label: 'Sky Lock' },
     ],
+    obstacles: [
+      [6, 3],
+      [3, 1],
+      [4, 1],
+      [5, 4],
+      [1, 5],
+    ],
+    splitters: [
+      {
+        id: 'sp1',
+        x: 2,
+        y: 3,
+        expectDir: 'E',
+        outputs: [
+          { dir: 'E', color: 'amber' },
+          { dir: 'N', color: 'sky' },
+        ],
+      },
+    ],
+    mirrors: [
+      { id: 'm1', x: 5, y: 3, mode: 1, solveMode: 0 }, // solve '/' -> N
+      { id: 'm2', x: 5, y: 1, mode: 1, solveMode: 0 }, // solve '/' -> E
+      { id: 'm3', x: 2, y: 1, mode: 0, solveMode: 1 }, // solve '\' -> W
+    ],
+    sliders: [],
   },
   {
-    name: 'Level 3 · Resonance Vault',
-    size: 6,
-    emitter: { r: 3, c: 0, dir: 1 },
-    obstacles: [[3, 3], [1, 1], [4, 3], [0, 3]],
-    receivers: [[5, 5]],
+    id: 3,
+    name: 'Level 3 · Dual Rail Optical Vault',
+    subtitle: 'Slide carriage mirrors along optical rails and align rotatable mirrors to unlock all 3 seals.',
+    cols: 9,
+    rows: 6,
+    parMoves: 6,
+    emitters: [
+      { x: 0, y: 3, dir: 'E', color: 'amber' },
+      { x: 0, y: 5, dir: 'E', color: 'lavender' },
+    ],
+    receivers: [
+      { id: 'r1', x: 8, y: 1, color: 'amber', label: 'Amber Seal' },
+      { id: 'r2', x: 8, y: 4, color: 'sky', label: 'Sky Seal' },
+      { id: 'r3', x: 7, y: 2, color: 'lavender', label: 'Iris Seal' },
+    ],
+    obstacles: [
+      [1, 1],
+      [4, 3],
+      [4, 4],
+      [6, 3],
+      [1, 2],
+    ],
+    splitters: [
+      {
+        id: 'sp1',
+        x: 5,
+        y: 1,
+        expectDir: 'E',
+        outputs: [
+          { dir: 'E', color: 'amber' },
+          { dir: 'S', color: 'sky' },
+        ],
+      },
+    ],
     mirrors: [
-      { id: 'm1', r: 3, c: 2, kind: '/', sol: '\\' },
-      { id: 'm2', r: 5, c: 2, kind: '/', sol: '\\' },
-      { id: 'm3', r: 5, c: 4, kind: '\\', sol: '/' },
-      { id: 'm4', r: 1, c: 4, kind: '\\', sol: '/' },
-      { id: 'm5', r: 1, c: 5, kind: '/', sol: '\\' },
+      { id: 'm1', x: 2, y: 1, mode: 1, solveMode: 0 }, // solve '/' -> E
+      { id: 'm2', x: 5, y: 4, mode: 0, solveMode: 1 }, // solve '\' -> E
+      { id: 'm3', x: 3, y: 5, mode: 1, solveMode: 0 }, // solve '/' -> N
+    ],
+    sliders: [
+      // Vertical carriage tracks; clicking slider advances/cycles rail slot
+      { id: 's1', x: 2, ys: [3, 4, 5], idx: 2, solveIdx: 0, mode: 0 }, // solve [2,3] '/'
+      { id: 's2', x: 3, ys: [2, 3, 4], idx: 2, solveIdx: 0, mode: 0 }, // solve [3,2] '/'
     ],
   },
 ];
 
-export function traceLaser(level, mirrorStates) {
-  const dirs = [[-1, 0], [0, 1], [1, 0], [0, -1]];
-  const obsSet = new Set(level.obstacles.map(([r, c]) => `${r},${c}`));
-  const recSet = new Set(level.receivers.map(([r, c]) => `${r},${c}`));
+const BEAM_COLORS = {
+  amber: { core: '#FFF3D1', mid: '#E89C3C', glow: 'rgba(232, 183, 124, 0.52)' },
+  sky: { core: '#EAF7FF', mid: '#4895D4', glow: 'rgba(168, 203, 232, 0.56)' },
+  lavender: { core: '#F5F2FF', mid: '#786EC4', glow: 'rgba(185, 181, 232, 0.56)' },
+};
+
+export function traceLaserNetwork(level, mirrorModes, sliderIndices) {
+  const { cols, rows, emitters, receivers, obstacles, splitters, mirrors, sliders } = level;
+  const obstacleSet = new Set(obstacles.map(([ox, oy]) => `${ox},${oy}`));
   const mirrorMap = new Map();
-  level.mirrors.forEach((m) => mirrorMap.set(`${m.r},${m.c}`, mirrorStates[m.id] || m.kind));
+  mirrors.forEach((m, i) => mirrorMap.set(`${m.x},${m.y}`, mirrorModes[i]));
+  sliders.forEach((s, i) => {
+    const sy = s.ys[sliderIndices[i] ?? s.idx];
+    mirrorMap.set(`${s.x},${sy}`, s.mode);
+  });
 
-  let r = level.emitter.r;
-  let c = level.emitter.c;
-  let dir = level.emitter.dir;
-  const points = [[r, c]];
-  const poweredReceivers = new Set();
-  const visited = new Set();
+  const splitterMap = new Map();
+  splitters.forEach((sp) => splitterMap.set(`${sp.x},${sp.y}`, sp));
 
-  for (let step = 0; step < 50; step++) {
-    const sk = `${r},${c},${dir}`;
-    if (visited.has(sk)) break;
-    visited.add(sk);
+  const receiverMap = new Map();
+  receivers.forEach((r) => receiverMap.set(`${r.x},${r.y}`, r));
 
-    const [dr, dc] = dirs[dir];
-    const nr = r + dr;
-    const nc = c + dc;
-    if (nr < 0 || nr >= level.size || nc < 0 || nc >= level.size) {
-      points.push([r + dr * 0.45, c + dc * 0.45]);
-      break;
+  const segments = [];
+  const litReceiverIds = new Set();
+  const impactPoints = [];
+  const visitedRays = new Set();
+
+  const queue = emitters.map((em) => ({
+    x: em.x,
+    y: em.y,
+    dir: em.dir,
+    color: em.color,
+  }));
+
+  let safety = 0;
+  while (queue.length > 0 && safety < 240) {
+    safety++;
+    const ray = queue.shift();
+    const rayKey = `${ray.x},${ray.y},${ray.dir},${ray.color}`;
+    if (visitedRays.has(rayKey)) continue;
+    visitedRays.add(rayKey);
+
+    let cx = ray.x;
+    let cy = ray.y;
+    let dir = ray.dir;
+    const path = [{ x: cx, y: cy }];
+
+    for (let stepCount = 0; stepCount < cols * rows + 4; stepCount++) {
+      const [dx, dy] = STEP[dir];
+      cx += dx;
+      cy += dy;
+
+      if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) {
+        path.push({ x: cx - dx * 0.45, y: cy - dy * 0.45 });
+        break;
+      }
+
+      path.push({ x: cx, y: cy });
+      const key = `${cx},${cy}`;
+
+      if (obstacleSet.has(key)) {
+        impactPoints.push({ x: cx, y: cy, color: ray.color, hit: 'obstacle' });
+        break;
+      }
+
+      const rec = receiverMap.get(key);
+      if (rec) {
+        const matched = rec.color === ray.color;
+        if (matched) litReceiverIds.add(rec.id);
+        impactPoints.push({ x: cx, y: cy, color: ray.color, hit: matched ? 'receiver' : 'mismatch' });
+        break;
+      }
+
+      const sp = splitterMap.get(key);
+      if (sp && dir === sp.expectDir) {
+        sp.outputs.forEach((out) => {
+          queue.push({ x: cx, y: cy, dir: out.dir, color: out.color });
+        });
+        break;
+      }
+
+      if (mirrorMap.has(key)) {
+        dir = bounceDir(dir, mirrorMap.get(key));
+        const nextVisited = `${cx},${cy},${dir},${ray.color}`;
+        if (visitedRays.has(nextVisited)) break;
+        visitedRays.add(nextVisited);
+      }
     }
 
-    const cellKey = `${nr},${nc}`;
-    if (obsSet.has(cellKey)) {
-      points.push([nr - dr * 0.35, nc - dc * 0.35]);
-      break;
-    }
-
-    points.push([nr, nc]);
-    r = nr;
-    c = nc;
-
-    if (recSet.has(cellKey)) {
-      poweredReceivers.add(cellKey);
-      break;
-    }
-
-    const mKind = mirrorMap.get(cellKey);
-    if (mKind) dir = mKind === '/' ? dir ^ 1 : 3 - dir;
+    segments.push({ color: ray.color, path });
   }
 
-  return {
-    points,
-    poweredReceivers,
-    solved: level.receivers.every(([rr, cc]) => poweredReceivers.has(`${rr},${cc}`)),
-  };
+  const allLit = receivers.every((r) => litReceiverIds.has(r.id));
+  return { segments, litReceiverIds, impactPoints, allLit };
 }
 
-export function LaserProtocol3D({ fusionBonuses, graphicsQuality, onComplete, onExit }) {
+export function LaserProtocol3D({ fusionBonuses, onComplete, onExit }) {
   const [phase, setPhase] = useState('intro');
   const [levelIdx, setLevelIdx] = useState(0);
-  const [mirrorStates, setMirrorStates] = useState({});
+  const [mirrorModes, setMirrorModes] = useState(() => LASER_LEVELS[0].mirrors.map((m) => m.mode));
+  const [sliderIndices, setSliderIndices] = useState(() => LASER_LEVELS[0].sliders.map((s) => s.idx));
+  const [history, setHistory] = useState([]);
   const [moves, setMoves] = useState(0);
+  const [totalMoves, setTotalMoves] = useState(0);
+  const [hintsUsed, setHintsUsed] = useState(0);
+  const [hintToast, setHintToast] = useState('');
+  const [doorUnlockProg, setDoorUnlockProg] = useState(0);
   const [score, setScore] = useState(0);
-  const [hintsLeft, setHintsLeft] = useState(Math.max(1, fusionBonuses.circuitHintCharges));
-  const [hoveredId, setHoveredId] = useState(null);
+  const [personalBest, setPersonalBest] = useState(() => getMissionBest('laser-protocol'));
 
-  const containerRef = useRef(null);
+  const canvasRef = useRef(null);
+  const particlesRef = useRef(new ParticlePool());
+  const hoverTargetRef = useRef(null);
+  const layoutRef = useRef(null);
+  const animStateRef = useRef({ time: 0, transitionTimer: null });
+
   const level = LASER_LEVELS[levelIdx];
 
-  const initLevel = (idx) => {
-    const lvl = LASER_LEVELS[idx];
-    const map = {};
-    lvl.mirrors.forEach((m) => {
-      map[m.id] = m.kind;
-    });
-    setMirrorStates(map);
-  };
+  const trace = useMemo(
+    () => traceLaserNetwork(level, mirrorModes, sliderIndices),
+    [level, mirrorModes, sliderIndices]
+  );
+
+  const loadLevel = useCallback((idx) => {
+    const lv = LASER_LEVELS[idx];
+    setLevelIdx(idx);
+    setMirrorModes(lv.mirrors.map((m) => m.mode));
+    setSliderIndices(lv.sliders.map((s) => s.idx));
+    setHistory([]);
+    setMoves(0);
+    setHintToast('');
+    setDoorUnlockProg(0);
+    hoverTargetRef.current = null;
+  }, []);
 
   const handleStart = () => {
-    soundEngine.playClick();
-    setLevelIdx(0);
-    setMoves(0);
+    gameSfx.click();
+    setTotalMoves(0);
+    setHintsUsed(0);
     setScore(0);
-    setHintsLeft(Math.max(1, fusionBonuses.circuitHintCharges));
-    initLevel(0);
+    loadLevel(0);
     setPhase('playing');
   };
 
-  const trace = useMemo(() => traceLaser(level, mirrorStates), [level, mirrorStates]);
-
-  const toggleMirror = (id) => {
-    if (phase !== 'playing' || trace.solved) return;
-    soundEngine.playClick();
-    const nextMap = { ...mirrorStates, [id]: mirrorStates[id] === '/' ? '\\' : '/' };
-    setMirrorStates(nextMap);
-    const nextMoves = moves + 1;
-    setMoves(nextMoves);
-
-    const check = traceLaser(level, nextMap);
-    if (check.solved) {
-      soundEngine.playCorrect();
-      const lvlPts = Math.max(100, 260 - nextMoves * 8);
-      setScore((s) => s + lvlPts);
-      setTimeout(() => {
-        if (levelIdx + 1 >= LASER_LEVELS.length) setPhase('result');
-        else {
-          const nl = levelIdx + 1;
-          setLevelIdx(nl);
-          initLevel(nl);
-        }
-      }, 900);
+  const handleRestart = () => {
+    gameSfx.click();
+    if (animStateRef.current.transitionTimer) {
+      clearTimeout(animStateRef.current.transitionTimer);
+      animStateRef.current.transitionTimer = null;
     }
+    loadLevel(levelIdx);
+    setPhase('playing');
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0 || trace.allLit) return;
+    gameSfx.click();
+    const prev = history[history.length - 1];
+    setHistory((h) => h.slice(0, -1));
+    setMirrorModes(prev.mirrorModes);
+    setSliderIndices(prev.sliderIndices);
+    setMoves((m) => Math.max(0, m - 1));
   };
 
   const handleHint = () => {
-    if (hintsLeft <= 0 || trace.solved) return;
-    const unaligned = level.mirrors.find((m) => mirrorStates[m.id] !== m.sol);
-    if (!unaligned) return;
-    soundEngine.playEcho();
-    setHintsLeft((h) => h - 1);
-    const nextMap = { ...mirrorStates, [unaligned.id]: unaligned.sol };
-    setMirrorStates(nextMap);
-    const check = traceLaser(level, nextMap);
-    if (check.solved) {
-      soundEngine.playCorrect();
-      setScore((s) => s + 180);
-      setTimeout(() => {
-        if (levelIdx + 1 >= LASER_LEVELS.length) setPhase('result');
-        else {
-          const nl = levelIdx + 1;
-          setLevelIdx(nl);
-          initLevel(nl);
-        }
-      }, 900);
+    if (trace.allLit) return;
+    const unalignedSlider = level.sliders.findIndex((s, i) => sliderIndices[i] !== s.solveIdx);
+    if (unalignedSlider !== -1) {
+      setHistory((h) => [...h, { mirrorModes: [...mirrorModes], sliderIndices: [...sliderIndices] }]);
+      setSliderIndices((prev) =>
+        prev.map((v, i) => (i === unalignedSlider ? level.sliders[unalignedSlider].solveIdx : v))
+      );
+      setMoves((m) => m + 1);
+      setTotalMoves((t) => t + 1);
+      setHintsUsed((n) => n + 1);
+      setHintToast('Carriage mirror slid into optical focal slot.');
+      gameSfx.snap();
+      return;
+    }
+    const unalignedMirror = level.mirrors.findIndex((m, i) => mirrorModes[i] !== m.solveMode);
+    if (unalignedMirror !== -1) {
+      setHistory((h) => [...h, { mirrorModes: [...mirrorModes], sliderIndices: [...sliderIndices] }]);
+      setMirrorModes((prev) =>
+        prev.map((v, i) => (i === unalignedMirror ? level.mirrors[unalignedMirror].solveMode : v))
+      );
+      setMoves((m) => m + 1);
+      setTotalMoves((t) => t + 1);
+      setHintsUsed((n) => n + 1);
+      setHintToast(`Mirror rotated to ${level.mirrors[unalignedMirror].solveMode === 0 ? '/' : '\\'} angle.`);
+      gameSfx.rotate();
     }
   };
 
+  // Trigger lock animation and level advance / win when all receivers match
   useEffect(() => {
-    if (phase !== 'playing' || !containerRef.current) return;
-    const container = containerRef.current;
+    if (phase !== 'playing' || !trace.allLit) return;
+    gameSfx.laserLock();
 
-    const { scene, camera, renderer, dispose } = createOrthoViewport(container, {
-      graphicsQuality,
-      frustumSize: level.size === 6 ? 15.5 : 13.5,
-      cameraPos: [14, 15, 14],
-      lookAt: [0, 0.2, 0],
-      shadowExtent: 16,
-    });
-
-    const cellStep = 2.0;
-    const offset = ((level.size - 1) * cellStep) / 2;
-    const toWorld = (r, c) => [c * cellStep - offset, r * cellStep - offset];
-
-    // Beveled Lab Optical Table
-    const tableSpan = level.size * cellStep + 2.4;
-    const tableBase = new THREE.Mesh(
-      new THREE.BoxGeometry(tableSpan, 0.7, tableSpan),
-      makeMaterial(0xffffff, getConcretePBR('#E8E5DB', 2, 2))
-    );
-    tableBase.position.y = -0.35;
-    tableBase.receiveShadow = true;
-    scene.add(tableBase);
-
-    // Back Glass Lab Wall + Equipment Console
-    const backWall = new THREE.Mesh(
-      new THREE.BoxGeometry(tableSpan, 3.2, 0.24),
-      makeGlassMaterial(0xd9f2ff, 0.48)
-    );
-    backWall.position.set(0, 1.6, -tableSpan / 2 + 0.12);
-    scene.add(backWall);
-
-    const tileMat = makeMaterial(0xffffff, getStonePavingPBR(1, 1));
-    for (let r = 0; r < level.size; r++) {
-      for (let c = 0; c < level.size; c++) {
-        const [wx, wz] = toWorld(r, c);
-        const pad = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.08, 1.82), tileMat);
-        pad.position.set(wx, 0.04, wz);
-        pad.receiveShadow = true;
-        scene.add(pad);
-      }
-    }
-
-    // Laser Emitter
-    const [ex, ez] = toWorld(level.emitter.r, level.emitter.c);
-    const emGroup = new THREE.Group();
-    const emBase = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.75, 0.65, 16), makeMaterial(0x527d69, { metalness: 0.45 }));
-    emBase.position.y = 0.325;
-    emBase.castShadow = true;
-    const emBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.7, 12), makeMaterial(0x24342f, { metalness: 0.65 }));
-    emBarrel.rotation.z = Math.PI / 2;
-    emBarrel.position.set(0.55, 0.65, 0);
-    emGroup.add(emBase, emBarrel);
-    emGroup.position.set(ex, 0, ez);
-    scene.add(emGroup);
-
-    // Solid Obstacles
-    const obsMat = makeMaterial(0x5d6d68, { roughness: 0.55, metalness: 0.25 });
-    level.obstacles.forEach(([r, c]) => {
-      const [ox, oz] = toWorld(r, c);
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.55, 1.45), obsMat);
-      pillar.position.set(ox, 0.775, oz);
-      pillar.castShadow = true;
-      pillar.receiveShadow = true;
-      scene.add(pillar);
-    });
-
-    // Crystal Receivers
-    const crystals = [];
-    level.receivers.forEach(([r, c]) => {
-      const [rx, rz] = toWorld(r, c);
-      const powered = trace.poweredReceivers.has(`${r},${c}`);
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.74, 0.45, 16), makeMaterial(0x566560, { metalness: 0.5 }));
-      base.position.set(rx, 0.225, rz);
-      const crystal = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.48, 0),
-        makeMaterial(powered ? 0x36845b : 0xcbc7bc, {
-          emissive: powered ? 0x52c488 : 0x000000,
-          emissiveIntensity: powered ? 0.95 : 0,
-          roughness: 0.15,
-        })
-      );
-      crystal.position.set(rx, 0.98, rz);
-      crystal.castShadow = true;
-      scene.add(base, crystal);
-      crystals.push(crystal);
-    });
-
-    // Rotatable Mirrors with Hover Highlight Rings
-    const mirrorTargets = [];
-    const glassMat = makeGlassMaterial(0xdbeeff, 0.88);
-    level.mirrors.forEach((m) => {
-      const [mx, mz] = toWorld(m.r, m.c);
-      const mGroup = new THREE.Group();
-      mGroup.position.set(mx, 0, mz);
-      mGroup.userData = { mirrorId: m.id };
-
-      const isHov = hoveredId === m.id;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.7, 0.85, 24),
-        makeMaterial(isHov ? 0xe9b949 : 0xa8cbe8, { emissive: isHov ? 0xe9b949 : 0x000000, emissiveIntensity: isHov ? 0.5 : 0 })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.09;
-
-      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.64, 0.22, 16), makeMaterial(0xffffff));
-      pedestal.position.y = 0.12;
-
-      const kind = mirrorStates[m.id] || m.kind;
-      const rotAngle = kind === '/' ? Math.PI / 4 : -Math.PI / 4;
-
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(1.66, 1.04, 0.12),
-        makeMaterial(isHov ? 0xe9b949 : 0x2e648f, { metalness: 0.5, roughness: 0.35 })
-      );
-      frame.position.y = 0.68;
-      frame.rotation.y = rotAngle;
-
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.92, 0.16), glassMat);
-      plate.position.y = 0.68;
-      plate.rotation.y = rotAngle;
-      plate.castShadow = true;
-
-      mGroup.add(ring, pedestal, frame, plate);
-      scene.add(mGroup);
-      mirrorTargets.push(mGroup);
-    });
-
-    // Laser Beam + Animated Photon Pulses
-    const beamMat = makeMaterial(0xe76f51, { emissive: 0xe76f51, emissiveIntensity: 1.15, roughness: 0.15 });
-    const worldPts = trace.points.map(([r, c]) => {
-      const [wx, wz] = toWorld(r, c);
-      return new THREE.Vector3(wx, 0.65, wz);
-    });
-
-    for (let i = 0; i < worldPts.length - 1; i++) {
-      const p1 = worldPts[i];
-      const p2 = worldPts[i + 1];
-      const len = p1.distanceTo(p2);
-      if (len < 0.05) continue;
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, len, 10), beamMat);
-      beam.position.copy(p1).add(p2).multiplyScalar(0.5);
-      beam.rotation.x = Math.PI / 2;
-      beam.rotation.z = -Math.atan2(p2.x - p1.x, p2.z - p1.z);
-      scene.add(beam);
-    }
-
-    const pulseOrb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 10, 10),
-      makeMaterial(0xffe09d, { emissive: 0xe9b949, emissiveIntensity: 1.2 })
-    );
-    scene.add(pulseOrb);
-
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    const getHitMirror = (e) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(mirrorTargets, true);
-      if (hits.length === 0) return null;
-      let cur = hits[0].object;
-      while (cur && !cur.userData?.mirrorId) cur = cur.parent;
-      return cur?.userData?.mirrorId || null;
-    };
-
-    const onMove = (e) => {
-      const id = getHitMirror(e);
-      setHoveredId((prev) => (prev === id ? prev : id));
-      renderer.domElement.style.cursor = id ? 'pointer' : 'default';
-    };
-
-    const onClick = (e) => {
-      const id = getHitMirror(e);
-      if (id) toggleMirror(id);
-    };
-
-    renderer.domElement.addEventListener('pointermove', onMove);
-    renderer.domElement.addEventListener('click', onClick);
-
-    let rafId;
-    const animate = (now) => {
-      crystals.forEach((cr) => {
-        cr.rotation.y += 0.025;
+    if (layoutRef.current) {
+      const { originX, originY, cell } = layoutRef.current;
+      level.receivers.forEach((r) => {
+        particlesRef.current.burst(
+          originX + (r.x + 0.5) * cell,
+          originY + (r.y + 0.5) * cell,
+          BEAM_COLORS[r.color].mid,
+          20,
+          170
+        );
       });
-      if (worldPts.length >= 2) {
-        const segCount = worldPts.length - 1;
-        const progress = ((now * 0.0018) % 1) * segCount;
-        const segIdx = Math.min(segCount - 1, Math.floor(progress));
-        const t = progress - segIdx;
-        pulseOrb.position.lerpVectors(worldPts[segIdx], worldPts[segIdx + 1], t);
+    }
+
+    let raf;
+    let prog = 0;
+    const animateDoor = () => {
+      prog = Math.min(1, prog + 0.055);
+      setDoorUnlockProg(prog);
+      if (prog < 1) {
+        raf = requestAnimationFrame(animateDoor);
       }
-      renderer.render(scene, camera);
-      rafId = requestAnimationFrame(animate);
     };
-    rafId = requestAnimationFrame(animate);
+    raf = requestAnimationFrame(animateDoor);
+
+    const efficiency = Math.max(0, 120 - Math.max(0, moves - level.parMoves) * 18);
+    const levelPoints = 220 + efficiency - hintsUsed * 25;
+
+    animStateRef.current.transitionTimer = setTimeout(() => {
+      const nextScore = score + Math.max(120, levelPoints);
+      setScore(nextScore);
+      if (levelIdx + 1 < LASER_LEVELS.length) {
+        loadLevel(levelIdx + 1);
+      } else {
+        const saved = saveMissionBest('laser-protocol', nextScore);
+        setPersonalBest(saved.best);
+        gameSfx.victory();
+        setPhase('result');
+      }
+    }, 1150);
 
     return () => {
-      cancelAnimationFrame(rafId);
-      renderer.domElement.removeEventListener('pointermove', onMove);
-      renderer.domElement.removeEventListener('click', onClick);
-      dispose();
+      cancelAnimationFrame(raf);
+      if (animStateRef.current.transitionTimer) {
+        clearTimeout(animStateRef.current.transitionTimer);
+        animStateRef.current.transitionTimer = null;
+      }
     };
-  }, [phase, level, mirrorStates, trace, hoveredId, graphicsQuality]);
+  }, [phase, trace.allLit, levelIdx, level, moves, hintsUsed, score, loadLevel]);
 
-  const skillPoints = 14 + Math.round(score / 60);
-  const xpEarned = 65 + Math.round(score / 10);
-  const coinsEarned = 50 + LASER_LEVELS.length * 15;
+  // 2D Illustrated Optical Laboratory Canvas Render Loop
+  useEffect(() => {
+    if (phase !== 'playing' || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    let rafId;
+    let lastTime = performance.now();
+
+    const renderFrame = (now) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      animStateRef.current.time += dt;
+      const t = animStateRef.current.time;
+
+      const { ctx, width, height } = syncCanvasSize(canvas);
+      particlesRef.current.update(dt);
+
+      // Daylight Laboratory Wall & Sunlit Skylight Gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+      bgGrad.addColorStop(0, '#F7F6F0');
+      bgGrad.addColorStop(0.65, '#EFECE2');
+      bgGrad.addColorStop(1, '#E3E0D4');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle architectural skylight shafts
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 251, 236, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(width * 0.14, 0);
+      ctx.lineTo(width * 0.34, 0);
+      ctx.lineTo(width * 0.48, height);
+      ctx.lineTo(width * 0.04, height);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Compute centered grid metrics
+      const padX = Math.max(46, width * 0.09);
+      const padY = Math.max(36, height * 0.11);
+      const cell = Math.floor(
+        Math.min((width - padX * 2) / level.cols, (height - padY * 2) / level.rows, 88)
+      );
+      const gridW = cell * level.cols;
+      const gridH = cell * level.rows;
+      const originX = Math.round((width - gridW) / 2);
+      const originY = Math.round((height - gridH) / 2);
+      layoutRef.current = { originX, originY, cell, gridW, gridH };
+
+      // Ambient botanical shelf silhouettes on left/right lab margins
+      if (originX > 70) {
+        const plantX = originX * 0.46;
+        const plantY = originY + gridH - 12;
+        fillRoundedRect(ctx, plantX - 18, plantY - 26, 36, 26, 5, '#D99A83', '#24342F', 1.4);
+        ctx.fillStyle = '#527D69';
+        for (let leaf = -2; leaf <= 2; leaf++) {
+          ctx.save();
+          ctx.translate(plantX, plantY - 24);
+          ctx.rotate(leaf * 0.28 + Math.sin(t * 1.8 + leaf) * 0.04);
+          ctx.beginPath();
+          ctx.ellipse(0, -18, 6, 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Vaulted Lab Security Door framed on the right lab wall
+      const doorX = originX + gridW + 16;
+      const doorY = originY + gridH * 0.18;
+      if (width - doorX > 42) {
+        const doorW = Math.min(46, width - doorX - 14);
+        const doorH = gridH * 0.64;
+        fillRoundedRect(ctx, doorX, doorY, doorW, doorH, 8, '#D7DCD8', '#24342F', 1.8);
+        const openGap = doorUnlockProg * (doorH * 0.36);
+        fillRoundedRect(ctx, doorX + 5, doorY + 6, doorW - 10, doorH * 0.44 - openGap, 4, '#527D69', '#24342F', 1.2);
+        fillRoundedRect(ctx, doorX + 5, doorY + doorH * 0.52 + openGap, doorW - 10, doorH * 0.42 - openGap, 4, '#527D69', '#24342F', 1.2);
+        ctx.fillStyle = trace.allLit ? '#3C6A44' : '#D99A83';
+        ctx.beginPath();
+        ctx.arc(doorX + doorW / 2, doorY - 12, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Optical workbench chassis shadow + frame
+      fillRoundedRect(ctx, originX - 14, originY - 10, gridW + 28, gridH + 28, 22, 'rgba(36, 52, 47, 0.14)');
+      fillRoundedRect(ctx, originX - 14, originY - 14, gridW + 28, gridH + 28, 22, '#FFFFFF', '#24342F', 2);
+      fillRoundedRect(ctx, originX - 4, originY - 4, gridW + 8, gridH + 8, 12, '#F7F6F1', 'rgba(36, 52, 47, 0.14)', 1.2);
+
+      // Precision laboratory grid grooves & calibration crosshairs
+      for (let gx = 0; gx < level.cols; gx++) {
+        for (let gy = 0; gy < level.rows; gy++) {
+          const cx = originX + gx * cell;
+          const cy = originY + gy * cell;
+          ctx.fillStyle = (gx + gy) % 2 === 0 ? '#FBFBF8' : '#F3F1E8';
+          ctx.fillRect(cx + 1, cy + 1, cell - 2, cell - 2);
+          ctx.fillStyle = 'rgba(36, 52, 47, 0.13)';
+          ctx.beginPath();
+          ctx.arc(cx + cell / 2, cy + cell / 2, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Draw Slider Optical Rails first
+      level.sliders.forEach((s, i) => {
+        const rx = originX + (s.x + 0.5) * cell;
+        const y0 = originY + (s.ys[0] + 0.35) * cell;
+        const y1 = originY + (s.ys[s.ys.length - 1] + 0.65) * cell;
+        fillRoundedRect(ctx, rx - 7, y0, 14, y1 - y0, 7, '#DCE2DE', '#62736C', 1.4);
+        s.ys.forEach((slotY, sIdx) => {
+          const sy = originY + (slotY + 0.5) * cell;
+          const isActive = (sliderIndices[i] ?? s.idx) === sIdx;
+          ctx.fillStyle = isActive ? '#527D69' : '#FFFFFF';
+          ctx.strokeStyle = '#24342F';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(rx, sy, isActive ? 7 : 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+      });
+
+      // Steel / Ceramic Lab Obstacles (detailed machined blocks with warning bevels)
+      level.obstacles.forEach(([ox, oy]) => {
+        const bx = originX + ox * cell + cell * 0.12;
+        const by = originY + oy * cell + cell * 0.12;
+        const bw = cell * 0.76;
+        fillRoundedRect(ctx, bx + 2, by + 5, bw, bw, 11, 'rgba(36,52,47,0.16)');
+        const obsGrad = ctx.createLinearGradient(bx, by, bx + bw, by + bw);
+        obsGrad.addColorStop(0, '#6B7C75');
+        obsGrad.addColorStop(1, '#41524C');
+        fillRoundedRect(ctx, bx, by, bw, bw, 11, obsGrad, '#24342F', 1.8);
+        // Machined cross-brace detail
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx + 10, by + 10);
+        ctx.lineTo(bx + bw - 10, by + bw - 10);
+        ctx.moveTo(bx + bw - 10, by + 10);
+        ctx.lineTo(bx + 10, by + bw - 10);
+        ctx.stroke();
+      });
+
+      // Dichroic Beam Splitters
+      level.splitters.forEach((sp) => {
+        const cx = originX + (sp.x + 0.5) * cell;
+        const cy = originY + (sp.y + 0.5) * cell;
+        const r = cell * 0.36;
+        ctx.save();
+        ctx.translate(cx, cy);
+        fillRoundedRect(ctx, -r, -r, r * 2, r * 2, 10, '#EDF5FC', '#2E648F', 2);
+        // Crystal diamond + direction arrows
+        ctx.fillStyle = 'rgba(168, 203, 232, 0.75)';
+        ctx.strokeStyle = '#2E648F';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.72);
+        ctx.lineTo(r * 0.72, 0);
+        ctx.lineTo(0, r * 0.72);
+        ctx.lineTo(-r * 0.72, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Chromatic output dot indicators
+        sp.outputs.forEach((out) => {
+          const [dx, dy] = STEP[out.dir];
+          ctx.fillStyle = BEAM_COLORS[out.color].mid;
+          ctx.beginPath();
+          ctx.arc(dx * r * 0.68, dy * r * 0.68, 4.8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      });
+
+      // Animated Multi-Color Laser Beams
+      trace.segments.forEach((seg) => {
+        if (seg.path.length < 2) return;
+        const pal = BEAM_COLORS[seg.color];
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const tracePath = () => {
+          ctx.beginPath();
+          seg.path.forEach((pt, idx) => {
+            const px = originX + (pt.x + 0.5) * cell;
+            const py = originY + (pt.y + 0.5) * cell;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+        };
+
+        // Soft ambient outer bloom
+        tracePath();
+        ctx.strokeStyle = pal.glow;
+        ctx.lineWidth = 14 + Math.sin(t * 7) * 1.5;
+        ctx.stroke();
+
+        // Saturated beam body
+        tracePath();
+        ctx.strokeStyle = pal.mid;
+        ctx.lineWidth = 5.5;
+        ctx.stroke();
+
+        // Crisp photon core pulse
+        tracePath();
+        ctx.strokeStyle = pal.core;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([12, 16]);
+        ctx.lineDashOffset = -t * 72;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      });
+
+      // Beam termination sparks on obstacles
+      trace.impactPoints.forEach((pt) => {
+        const px = originX + (pt.x + 0.5) * cell;
+        const py = originY + (pt.y + 0.5) * cell;
+        const pal = BEAM_COLORS[pt.color];
+        ctx.save();
+        ctx.fillStyle = pt.hit === 'receiver' ? pal.core : pal.mid;
+        ctx.beginPath();
+        ctx.arc(px, py, 6 + Math.sin(t * 14) * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Laser Emitters
+      level.emitters.forEach((em) => {
+        const cx = originX + (em.x + 0.5) * cell;
+        const cy = originY + (em.y + 0.5) * cell;
+        const pal = BEAM_COLORS[em.color];
+        const sz = cell * 0.38;
+        fillRoundedRect(ctx, cx - sz, cy - sz, sz * 2, sz * 2, 12, '#24342F', '#182420', 2);
+        fillRoundedRect(ctx, cx - sz * 0.62, cy - sz * 0.62, sz * 1.24, sz * 1.24, 8, pal.mid);
+        // Brass nozzle pointing east
+        const [dx, dy] = STEP[em.dir];
+        fillRoundedRect(ctx, cx + dx * sz * 0.72 - 6, cy + dy * sz * 0.72 - 7, 14, 14, 4, '#E8B77C', '#24342F', 1.5);
+      });
+
+      // Energy Receivers (matched by color)
+      level.receivers.forEach((rec) => {
+        const cx = originX + (rec.x + 0.5) * cell;
+        const cy = originY + (rec.y + 0.5) * cell;
+        const pal = BEAM_COLORS[rec.color];
+        const isLit = trace.litReceiverIds.has(rec.id);
+        const r = cell * 0.36;
+
+        if (isLit) {
+          ctx.fillStyle = pal.glow;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * (1.28 + Math.sin(t * 7) * 0.08), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.fillStyle = isLit ? pal.mid : '#FFFFFF';
+        ctx.strokeStyle = isLit ? '#24342F' : pal.mid;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 3) * i - Math.PI / 6;
+          const hx = Math.cos(ang) * r;
+          const hy = Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner energy core
+        ctx.fillStyle = isLit ? '#FFFFFF' : pal.mid;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Rotatable Optical Mirrors
+      level.mirrors.forEach((m, i) => {
+        const cx = originX + (m.x + 0.5) * cell;
+        const cy = originY + (m.y + 0.5) * cell;
+        const hovered = hoverTargetRef.current?.type === 'mirror' && hoverTargetRef.current?.index === i;
+        const mode = mirrorModes[i];
+        const angle = mode === 0 ? -Math.PI / 4 : Math.PI / 4;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Hover / interactive highlight halo
+        ctx.fillStyle = hovered ? 'rgba(82, 125, 105, 0.22)' : 'rgba(82, 125, 105, 0.08)';
+        ctx.strokeStyle = hovered ? '#527D69' : 'rgba(82, 125, 105, 0.35)';
+        ctx.lineWidth = hovered ? 2.2 : 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, cell * 0.39, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Rotating brass mount & polished silver mirror blade
+        ctx.rotate(angle);
+        fillRoundedRect(ctx, -cell * 0.36, -6.5, cell * 0.72, 13, 6, '#3B564C', '#24342F', 1.6);
+        fillRoundedRect(ctx, -cell * 0.33, -3.5, cell * 0.66, 7, 3.5, '#E9F5FB', '#A8CBE8', 1.2);
+        ctx.fillStyle = '#E8B77C';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Movable Rail Mirrors
+      level.sliders.forEach((s, i) => {
+        const cy = originY + (s.ys[sliderIndices[i] ?? s.idx] + 0.5) * cell;
+        const cx = originX + (s.x + 0.5) * cell;
+        const hovered = hoverTargetRef.current?.type === 'slider' && hoverTargetRef.current?.index === i;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        fillRoundedRect(
+          ctx,
+          -cell * 0.34,
+          -cell * 0.34,
+          cell * 0.68,
+          cell * 0.68,
+          12,
+          hovered ? '#FCF4E8' : '#FFFFFF',
+          hovered ? '#8D5B20' : '#24342F',
+          hovered ? 2.4 : 1.8
+        );
+        ctx.rotate(-Math.PI / 4);
+        fillRoundedRect(ctx, -cell * 0.3, -5, cell * 0.6, 10, 4, '#5C569E', '#24342F', 1.4);
+        fillRoundedRect(ctx, -cell * 0.27, -2.2, cell * 0.54, 4.4, 2.2, '#F1F0FA');
+        ctx.restore();
+      });
+
+      particlesRef.current.draw(ctx);
+
+      if (hintToast) {
+        fillRoundedRect(ctx, originX, originY + gridH + 18, gridW, 28, 9, '#FCF4E8', '#E8B77C', 1.4);
+        ctx.fillStyle = '#8D5B20';
+        ctx.font = '700 12.5px Plus Jakarta Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(hintToast, width / 2, originY + gridH + 36);
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    rafId = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(rafId);
+  }, [phase, level, mirrorModes, sliderIndices, trace, doorUnlockProg, hintToast]);
+
+  const hitTestGrid = (clientX, clientY) => {
+    if (!canvasRef.current || !layoutRef.current) return null;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const { originX, originY, cell } = layoutRef.current;
+    const gx = Math.floor((px - originX) / cell);
+    const gy = Math.floor((py - originY) / cell);
+
+    const mIdx = level.mirrors.findIndex((m) => m.x === gx && m.y === gy);
+    if (mIdx !== -1) return { type: 'mirror', index: mIdx, gx, gy };
+
+    const sIdx = level.sliders.findIndex((s) => s.x === gx && s.ys.includes(gy));
+    if (sIdx !== -1) return { type: 'slider', index: sIdx, slotIdx: level.sliders[sIdx].ys.indexOf(gy), gx, gy };
+
+    return null;
+  };
+
+  const handleCanvasPointerMove = (e) => {
+    hoverTargetRef.current = hitTestGrid(e.clientX, e.clientY);
+    if (canvasRef.current) {
+      canvasRef.current.style.cursor = hoverTargetRef.current ? 'pointer' : 'default';
+    }
+  };
+
+  const handleCanvasClick = (e) => {
+    if (phase !== 'playing' || trace.allLit) return;
+    const target = hitTestGrid(e.clientX, e.clientY);
+    if (!target) return;
+
+    setHintToast('');
+    setHistory((h) => [...h, { mirrorModes: [...mirrorModes], sliderIndices: [...sliderIndices] }]);
+    setMoves((m) => m + 1);
+    setTotalMoves((t) => t + 1);
+
+    if (target.type === 'mirror') {
+      gameSfx.rotate();
+      setMirrorModes((prev) => prev.map((v, i) => (i === target.index ? (v === 0 ? 1 : 0) : v)));
+      if (layoutRef.current) {
+        const { originX, originY, cell } = layoutRef.current;
+        particlesRef.current.sparkle?.(
+          originX + (target.gx + 0.5) * cell,
+          originY + (target.gy + 0.5) * cell
+        );
+        particlesRef.current.burst(
+          originX + (target.gx + 0.5) * cell,
+          originY + (target.gy + 0.5) * cell,
+          '#A8CBE8',
+          8,
+          85
+        );
+      }
+    } else if (target.type === 'slider') {
+      gameSfx.snap();
+      const s = level.sliders[target.index];
+      setSliderIndices((prev) =>
+        prev.map((v, i) => {
+          if (i !== target.index) return v;
+          if (v === target.slotIdx) return (v + 1) % s.ys.length;
+          return target.slotIdx;
+        })
+      );
+    }
+  };
+
+  const finalScore = Math.max(250, score);
+  const skillPoints = 14 + Math.min(10, Math.round(finalScore / 150));
+  const xpEarned = 75 + Math.round(finalScore / 12);
+  const coinsEarned = 55 + Math.round(finalScore / 22);
+  const remainingHints = Math.max(1, (fusionBonuses?.circuitHintCharges || 0) + 1) - hintsUsed;
 
   return (
     <GameShell
       title="Laser Protocol"
       levelLabel={level.name}
-      objective="Rotate mirrors to route the laser beam into the crystal receiver"
+      objective={level.subtitle}
       tutorialType="click-rotate"
       accentColor="#5C569E"
       phase={phase}
-      instructions="Click any angled glass mirror on the 2.5D laboratory board to rotate it by 90 degrees and guide the laser beam into the crystal receiver."
-      controlsText="Click any 3D mirror to rotate 90° · Avoid solid pillars · Power the receiver crystal."
+      personalBest={personalBest}
+      instructions="Align mirrors and slide optical rail carriages so colored laser beams split and power every matching receiver simultaneously."
+      controlsText="Click rotatable mirrors to flip angle · Click rail slots to slide carriage · Press Hint anytime"
       headerStats={
-        <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#24342F' }}>
-          Level {levelIdx + 1}/{LASER_LEVELS.length} · Moves {moves}
-        </span>
+        <div style={{ display: 'flex', gap: 12, fontSize: '0.84rem', fontWeight: 700, alignItems: 'center' }}>
+          <span>Receivers: {trace.litReceiverIds.size}/{level.receivers.length}</span>
+          <span>Moves: {moves} (Par {level.parMoves})</span>
+        </div>
+      }
+      undoAction={
+        <button type="button" className="btn btn-secondary btn-sm" onClick={handleUndo} disabled={history.length === 0 || trace.allLit}>
+          Undo
+        </button>
       }
       hintAction={
-        <button type="button" className="btn btn-secondary btn-sm" disabled={hintsLeft <= 0 || trace.solved} onClick={handleHint}>
-          Hint ({hintsLeft})
+        <button type="button" className="btn btn-secondary btn-sm" onClick={handleHint} disabled={remainingHints <= 0 || trace.allLit}>
+          Hint ({Math.max(0, remainingHints)})
         </button>
       }
       resultSummary={{
         won: true,
-        headline: 'Innovation Laboratory Unlocked!',
-        detail: `Aligned all 3 optical laser grids cleanly in ${moves} rotations.`,
-        score,
+        headline: 'Innovation Lab Vault Unlocked!',
+        detail: `All 3 optical protocols aligned in ${totalMoves} total moves across beam splitters and rail mirrors.`,
+        score: finalScore,
         xp: xpEarned,
         coins: coinsEarned,
         skillPoints,
@@ -424,7 +848,7 @@ export function LaserProtocol3D({ fusionBonuses, graphicsQuality, onComplete, on
       onStart={handleStart}
       onPause={() => setPhase('paused')}
       onResume={() => setPhase('playing')}
-      onRestart={handleStart}
+      onRestart={handleRestart}
       onExit={onExit}
       onCollectAndExit={() =>
         onComplete({
@@ -433,13 +857,18 @@ export function LaserProtocol3D({ fusionBonuses, graphicsQuality, onComplete, on
           skillPoints,
           xp: xpEarned,
           coins: coinsEarned,
-          score,
+          score: finalScore,
           won: true,
           achievementIds: ['first-mission', 'laser-architect'],
         })
       }
     >
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      <canvas
+        ref={canvasRef}
+        onPointerMove={handleCanvasPointerMove}
+        onClick={handleCanvasClick}
+        style={{ width: '100%', height: '100%', display: 'block' }}
+      />
     </GameShell>
   );
 }

@@ -1,327 +1,546 @@
 import React, { useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
-import { createOrthoViewport } from '../../engine/threeUtils';
-import { createUniversityBuilding, makeMaterial } from '../../engine/builders3d';
-import { getAsphaltPBR, getGrassPBR } from '../../engine/textures';
 import { GameShell } from '../GameShell';
-import { soundEngine } from '../../audio/soundEngine';
+import {
+  ParticlePool,
+  drawBotanicalTree,
+  drawSoftCloud,
+  fillRoundedRect,
+  gameSfx,
+  getMissionBest,
+  saveMissionBest,
+  syncCanvasSize,
+} from '../../engine/canvas2d';
 
-const FLIGHT_Y = 2.4;
+const WORLD_W = 3150;
+const WORLD_H = 520;
 
-// Miniature 2.5D Isometric Obstacle Course (X in [-10, 10], Z in [-9, 9])
-const RINGS = [
-  [-6.5, -2.5],
-  [0.5, -6.5],
-  [6.5, -1.5],
-  [5.0, 5.5],
-];
-const PACKAGE_PAD = [-1.0, 6.2];
-const DEST_PAD = [-7.5, 5.8];
-const TOWERS = [
-  [-3.2, 1.5, 2.8, 3.8, 2.8],
-  [3.4, -3.2, 2.8, 4.2, 2.8],
-  [2.5, 2.2, 2.6, 3.6, 2.6],
-];
+function createCourse() {
+  // Architectural roof/passage walls forming narrow corridors & wind shafts
+  const passages = [
+    { x: 460, y: 0, w: 72, h: 175 },
+    { x: 460, y: 345, w: 72, h: 175 },
+    { x: 960, y: 0, w: 84, h: 135 },
+    { x: 960, y: 315, w: 84, h: 205 },
+    { x: 1470, y: 0, w: 82, h: 210 },
+    { x: 1470, y: 375, w: 82, h: 145 },
+    { x: 2220, y: 0, w: 88, h: 150 },
+    { x: 2220, y: 310, w: 88, h: 210 },
+    { x: 2630, y: 0, w: 76, h: 225 },
+  ];
 
-export function DroneCommander3D({ graphicsQuality, onComplete, onExit }) {
+  // Moving environmental obstacles (vertical crane lifts & weather balloons)
+  const movers = [
+    { id: 'm1', x: 720, baseY: 255, r: 28, ampY: 120, speed: 1.8, phase: 0, kind: 'balloon' },
+    { id: 'm2', x: 1230, baseY: 245, r: 30, ampY: 135, speed: 2.1, phase: 1.3, kind: 'crane' },
+    { id: 'm3', x: 1710, baseY: 250, r: 28, ampY: 130, speed: 2.0, phase: 0.7, kind: 'balloon' },
+    { id: 'm4', x: 2040, baseY: 250, r: 30, ampY: 135, speed: 2.2, phase: 2.1, kind: 'crane' },
+    { id: 'm5', x: 2475, baseY: 240, r: 30, ampY: 125, speed: 2.3, phase: 1.0, kind: 'balloon' },
+  ];
+
+  const batteries = [
+    { id: 'bat1', x: 600, y: 240, collected: false },
+    { id: 'bat2', x: 1350, y: 155, collected: false },
+    { id: 'bat3', x: 1960, y: 340, collected: false },
+    { id: 'bat4', x: 2565, y: 350, collected: false },
+  ];
+
+  const checkpoints = [
+    { id: 'cp1', x: 1110, y: 215, reached: false },
+    { id: 'cp2', x: 2120, y: 235, reached: false },
+  ];
+
+  const pkg = { x: 1860, y: 265, collected: false };
+  const helipad = { x: 2945, y: 392, w: 124, h: 26 };
+
+  return { passages, movers, batteries, checkpoints, pkg, helipad };
+}
+
+export function DroneCommander3D({ onComplete, onExit }) {
   const [phase, setPhase] = useState('intro');
-  const [hud, setHud] = useState({ ringIdx: 0, hasPackage: false, battery: 100 });
+  const [battery, setBattery] = useState(100);
+  const [hasPackage, setHasPackage] = useState(false);
+  const [batsCollected, setBatsCollected] = useState(0);
+  const [statusMsg, setStatusMsg] = useState('');
   const [won, setWon] = useState(false);
+  const [personalBest, setPersonalBest] = useState(() => getMissionBest('drone-commander'));
 
-  const containerRef = useRef(null);
+  const canvasRef = useRef(null);
+  const keysRef = useRef({ up: false, down: false, left: false, right: false });
+  const particlesRef = useRef(new ParticlePool());
   const simRef = useRef(null);
-  const manualRef = useRef({});
 
-  const initSim = () => {
+  const resetFlight = () => {
+    const c = createCourse();
     simRef.current = {
-      x: -7.5,
-      z: -6.5,
+      ...c,
+      time: 0,
+      dx: 130,
+      dy: 255,
       vx: 0,
-      vz: 0,
-      ringIdx: 0,
-      hasPackage: false,
+      vy: 0,
+      respawnX: 130,
+      respawnY: 255,
       battery: 100,
-      hitCooldown: 0,
+      invuln: 0,
+      camX: 0,
+      bats: 0,
+      carrying: false,
+      delivering: false,
+      deliverAnim: 0,
+      ended: false,
     };
+    particlesRef.current = new ParticlePool();
+    setBattery(100);
+    setHasPackage(false);
+    setBatsCollected(0);
+    setStatusMsg('');
+    setWon(false);
   };
 
+  if (!simRef.current) resetFlight();
+
   const handleStart = () => {
-    soundEngine.playClick();
-    initSim();
-    setHud({ ringIdx: 0, hasPackage: false, battery: 100 });
-    setWon(false);
+    gameSfx.click();
+    resetFlight();
     setPhase('playing');
   };
 
+  const triggerHint = () => {
+    if (!simRef.current) return;
+    gameSfx.click();
+    if (!simRef.current.carrying) {
+      const dist = Math.max(0, Math.round((simRef.current.pkg.x - simRef.current.dx) / 10));
+      setStatusMsg(`Fly right ~${dist}m to pick up the Emergency Supply Package!`);
+    } else {
+      const dist = Math.max(0, Math.round((simRef.current.helipad.x - simRef.current.dx) / 10));
+      setStatusMsg(`Package secured! Descend onto the green Roof Helipad ~${dist}m ahead.`);
+    }
+    setTimeout(() => setStatusMsg(''), 2600);
+  };
+
+  // WASD / Arrow Keyboard Controls
   useEffect(() => {
-    if (phase !== 'playing' || !containerRef.current) return;
-    const container = containerRef.current;
-
-    const { scene, camera, renderer, dispose } = createOrthoViewport(container, {
-      graphicsQuality,
-      frustumSize: 18,
-      cameraPos: [16, 17, 16],
-      lookAt: [0, 0.5, 0],
-      shadowExtent: 20,
-    });
-
-    const lawn = new THREE.Mesh(
-      new THREE.BoxGeometry(22, 0.4, 20),
-      makeMaterial(0xffffff, getGrassPBR(6))
-    );
-    lawn.position.y = -0.2;
-    lawn.receiveShadow = true;
-    scene.add(lawn);
-
-    // Building Obstacles
-    TOWERS.forEach(([x, z, w, h, d], idx) => {
-      const b = createUniversityBuilding({
-        name: `BLOCK 0${idx + 1}`,
-        subtitle: 'OBSTACLE',
-        width: w,
-        height: h,
-        depth: d,
-        accentHex: '#D99A83',
-        style: 'brick-eng',
-        restored: false,
-      });
-      b.group.position.set(x, 0, z);
-      scene.add(b.group);
-    });
-
-    // Checkpoint Rings at FLIGHT_Y
-    const ringMeshes = RINGS.map(([rx, rz], idx) => {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(1.15, 0.14, 10, 24),
-        makeMaterial(idx === 0 ? 0xe9b949 : 0xa8cbe8, {
-          emissive: idx === 0 ? 0xe9b949 : 0x000000,
-          emissiveIntensity: idx === 0 ? 0.5 : 0,
-        })
-      );
-      ring.position.set(rx, FLIGHT_Y, rz);
-      scene.add(ring);
-      return ring;
-    });
-
-    // Package Pickup Pad & Crate
-    const pkgPad = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 0.2, 24), makeMaterial(0xe8b77c));
-    pkgPad.position.set(PACKAGE_PAD[0], 0.1, PACKAGE_PAD[1]);
-    const pkgCrate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.75, 0.6, 0.75),
-      makeMaterial(0xe9b949, { emissive: 0xe9b949, emissiveIntensity: 0.35 })
-    );
-    pkgCrate.position.set(PACKAGE_PAD[0], 0.55, PACKAGE_PAD[1]);
-    pkgCrate.castShadow = true;
-    scene.add(pkgPad, pkgCrate);
-
-    // Destination Helipad
-    const destPad = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.7, 1.85, 0.22, 24),
-      makeMaterial(0xffffff, getAsphaltPBR(2, 2))
-    );
-    destPad.position.set(DEST_PAD[0], 0.11, DEST_PAD[1]);
-    const destRing = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 24), makeMaterial(0x36845b));
-    destRing.rotation.x = -Math.PI / 2;
-    destRing.position.set(DEST_PAD[0], 0.23, DEST_PAD[1]);
-    scene.add(destPad, destRing);
-
-    // 3D Quadcopter Drone + Ground Shadow Marker
-    const drone = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.24, 1.0), makeMaterial(0x2e648f, { metalness: 0.4 }));
-    body.castShadow = true;
-    const carriedPkg = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.36, 0.48), makeMaterial(0xe9b949));
-    carriedPkg.position.y = -0.32;
-    carriedPkg.visible = false;
-    drone.add(body, carriedPkg);
-
-    const rotors = [];
-    [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]].forEach(([rx, rz]) => {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.04, 0.12), makeMaterial(0xffffff));
-      blade.position.set(rx, 0.16, rz);
-      drone.add(blade);
-      rotors.push(blade);
-    });
-    scene.add(drone);
-
-    const shadowDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.7, 16),
-      new THREE.MeshBasicMaterial({ color: 0x24342f, transparent: true, opacity: 0.24 })
-    );
-    shadowDisc.rotation.x = -Math.PI / 2;
-    shadowDisc.position.y = 0.05;
-    scene.add(shadowDisc);
-
-    const keys = {};
-    const onKeyDown = (e) => {
-      keys[e.key.toLowerCase()] = true;
+    if (phase !== 'playing') {
+      keysRef.current = { up: false, down: false, left: false, right: false };
+      return;
+    }
+    const setKey = (e, val) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        keysRef.current.up = val;
+      }
+      if (k === 's' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        keysRef.current.down = val;
+      }
+      if (k === 'a' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        keysRef.current.left = val;
+      }
+      if (k === 'd' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        keysRef.current.right = val;
+      }
     };
-    const onKeyUp = (e) => {
-      keys[e.key.toLowerCase()] = false;
+    const onDown = (e) => setKey(e, true);
+    const onUp = (e) => setKey(e, false);
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
     };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+  }, [phase]);
 
+  // 2D Side-Scrolling Drone Physics & Render Loop
+  useEffect(() => {
+    if (phase !== 'playing' || !canvasRef.current) return;
+    const canvas = canvasRef.current;
     let rafId;
-    let lastTs = performance.now();
+    let last = performance.now();
 
-    const animate = (now) => {
-      const dt = Math.min(0.04, (now - lastTs) / 1000);
-      lastTs = now;
-      const st = simRef.current;
-      if (!st) return;
+    const frame = (now) => {
+      const dt = Math.min(0.038, (now - last) / 1000);
+      last = now;
 
-      st.battery = Math.max(0, st.battery - dt * 1.9);
-      if (st.battery <= 0) {
-        soundEngine.playIncorrect();
-        setWon(false);
-        setPhase('result');
-        return;
-      }
+      const s = simRef.current;
+      const { ctx, width, height } = syncCanvasSize(canvas);
+      const scale = Math.min(1.2, Math.max(0.84, height / WORLD_H));
+      const viewW = width / scale;
+      const viewH = height / scale;
 
-      const active = { ...keys, ...manualRef.current };
-      let mx = 0;
-      let mz = 0;
-      // Map WASD cleanly relative to isometric view
-      if (active['w'] || active['arrowup']) { mx -= 1; mz -= 1; }
-      if (active['s'] || active['arrowdown']) { mx += 1; mz += 1; }
-      if (active['a'] || active['arrowleft']) { mx -= 1; mz += 1; }
-      if (active['d'] || active['arrowright']) { mx += 1; mz -= 1; }
+      s.time += dt;
+      particlesRef.current.update(dt);
 
-      if (mx !== 0 || mz !== 0) {
-        const mag = Math.hypot(mx, mz);
-        st.vx = (mx / mag) * 7.2;
-        st.vz = (mz / mag) * 7.2;
-      } else {
-        st.vx *= 0.85;
-        st.vz *= 0.85;
-      }
+      if (!s.delivering && !s.ended) {
+        const ax = (keysRef.current.right ? 1 : 0) - (keysRef.current.left ? 1 : 0);
+        const ay = (keysRef.current.down ? 1 : 0) - (keysRef.current.up ? 1 : 0);
 
-      st.x = Math.max(-9.8, Math.min(9.8, st.x + st.vx * dt));
-      st.z = Math.max(-8.8, Math.min(8.8, st.z + st.vz * dt));
-      if (st.hitCooldown > 0) st.hitCooldown -= dt;
+        s.vx += ax * 860 * dt;
+        s.vy += ay * 820 * dt;
+        // Aerodynamic drag for responsive arcade handling
+        s.vx *= Math.pow(0.035, dt);
+        s.vy *= Math.pow(0.035, dt);
 
-      // Building obstacle collision check + bounce
-      for (const [tx, tz, tw, , td] of TOWERS) {
-        if (Math.abs(st.x - tx) < tw * 0.55 + 0.55 && Math.abs(st.z - tz) < td * 0.55 + 0.55) {
-          st.x -= st.vx * dt * 2.5;
-          st.z -= st.vz * dt * 2.5;
-          if (st.hitCooldown <= 0) {
-            soundEngine.playIncorrect();
-            st.battery = Math.max(0, st.battery - 12);
-            st.hitCooldown = 0.8;
+        s.dx = Math.max(28, Math.min(WORLD_W - 28, s.dx + s.vx * dt));
+        s.dy = Math.max(28, Math.min(WORLD_H - 36, s.dy + s.vy * dt));
+
+        // Drain battery faster under thrust
+        const thrusting = ax !== 0 || ay !== 0;
+        s.battery = Math.max(0, s.battery - (thrusting ? 2.4 : 1.0) * dt);
+        setBattery(Math.ceil(s.battery));
+
+        if (s.battery <= 0) {
+          s.ended = true;
+          gameSfx.error();
+          setWon(false);
+          setPhase('result');
+          return;
+        }
+
+        // Update Moving Obstacles
+        s.movers.forEach((m) => {
+          m.currY = m.baseY + Math.sin(s.time * m.speed + m.phase) * m.ampY;
+        });
+
+        // Hazard / Wall Collisions
+        s.invuln = Math.max(0, s.invuln - dt);
+        let hitHazard = false;
+        if (s.invuln <= 0) {
+          for (const p of s.passages) {
+            if (s.dx + 19 > p.x && s.dx - 19 < p.x + p.w && s.dy + 13 > p.y && s.dy - 13 < p.y + p.h) {
+              hitHazard = true;
+              break;
+            }
+          }
+          if (!hitHazard) {
+            for (const m of s.movers) {
+              if (Math.hypot(s.dx - m.x, s.dy - m.currY) < m.r + 17) {
+                hitHazard = true;
+                break;
+              }
+            }
           }
         }
-      }
 
-      drone.position.set(st.x, FLIGHT_Y + Math.sin(now * 0.005) * 0.12, st.z);
-      drone.rotation.z = -st.vx * 0.03;
-      drone.rotation.x = st.vz * 0.03;
-      shadowDisc.position.set(st.x, 0.05, st.z);
-      rotors.forEach((r) => {
-        r.rotation.y += dt * 30;
-      });
+        if (hitHazard) {
+          gameSfx.error();
+          particlesRef.current.burst(s.dx, s.dy, '#D99A83', 16, 150);
+          s.battery = Math.max(0, s.battery - 14);
+          s.dx = s.respawnX;
+          s.dy = s.respawnY;
+          s.vx = 0;
+          s.vy = 0;
+          s.invuln = 1.4;
+          setStatusMsg('Obstacle bump (-14% Battery)! Respawned at last checkpoint.');
+          setTimeout(() => setStatusMsg(''), 1800);
+        }
 
-      // Checkpoint Ring Collection
-      if (st.ringIdx < RINGS.length) {
-        const [rx, rz] = RINGS[st.ringIdx];
-        ringMeshes[st.ringIdx].rotation.y += dt * 1.8;
-        if (Math.hypot(st.x - rx, st.z - rz) < 1.35) {
-          soundEngine.playMemoryNote(st.ringIdx % 4);
-          ringMeshes[st.ringIdx].material.color.setHex(0x36845b);
-          ringMeshes[st.ringIdx].material.emissive.setHex(0x000000);
-          st.ringIdx += 1;
-          if (st.ringIdx < RINGS.length) {
-            ringMeshes[st.ringIdx].material.color.setHex(0xe9b949);
-            ringMeshes[st.ringIdx].material.emissive.setHex(0xe9b949);
+        // Collect Battery Power-ups
+        for (const b of s.batteries) {
+          if (!b.collected && Math.hypot(s.dx - b.x, s.dy - b.y) < 32) {
+            b.collected = true;
+            s.bats += 1;
+            s.battery = Math.min(100, s.battery + 24);
+            setBatsCollected(s.bats);
+            setBattery(Math.ceil(s.battery));
+            gameSfx.pickup();
+            particlesRef.current.burst(b.x, b.y, '#B9D8B4', 14, 140);
           }
         }
-      } else if (!st.hasPackage) {
-        // Pick up package
-        pkgCrate.rotation.y += dt * 2;
-        if (Math.hypot(st.x - PACKAGE_PAD[0], st.z - PACKAGE_PAD[1]) < 1.45) {
-          soundEngine.playCoin();
-          st.hasPackage = true;
-          pkgCrate.visible = false;
-          carriedPkg.visible = true;
+
+        // Checkpoints
+        for (const cp of s.checkpoints) {
+          if (!cp.reached && s.dx >= cp.x - 10) {
+            cp.reached = true;
+            s.respawnX = cp.x;
+            s.respawnY = cp.y;
+            gameSfx.checkpoint();
+            particlesRef.current.burst(cp.x, cp.y, '#A8CBE8', 14, 130);
+            setStatusMsg('Sky Checkpoint Synced!');
+            setTimeout(() => setStatusMsg(''), 1600);
+          }
         }
-      } else {
-        // Deliver to destination helipad
-        if (Math.hypot(st.x - DEST_PAD[0], st.z - DEST_PAD[1]) < 1.75) {
-          soundEngine.playCorrect();
-          setHud({ ringIdx: RINGS.length, hasPackage: true, battery: Math.round(st.battery) });
+
+        // Collect Emergency Package
+        if (!s.pkg.collected && Math.hypot(s.dx - s.pkg.x, s.dy - s.pkg.y) < 36) {
+          s.pkg.collected = true;
+          s.carrying = true;
+          setHasPackage(true);
+          gameSfx.laserLock();
+          particlesRef.current.burst(s.pkg.x, s.pkg.y, '#E8B77C', 18, 165);
+          setStatusMsg('Emergency Package Picked Up! Fly to the Roof Helipad!');
+          setTimeout(() => setStatusMsg(''), 2400);
+        }
+
+        // Deliver onto Medical Roof Helipad
+        const pad = s.helipad;
+        if (
+          s.dx >= pad.x - 35 &&
+          s.dx <= pad.x + pad.w + 35 &&
+          s.dy >= pad.y - 42 &&
+          s.dy <= pad.y + 12
+        ) {
+          if (s.carrying) {
+            s.delivering = true;
+            s.vx = 0;
+            s.vy = 0;
+            gameSfx.victory();
+            particlesRef.current.confetti(viewW, viewH, 42);
+            setStatusMsg('Emergency Supplies Delivered Cleanly!');
+          } else {
+            setStatusMsg('Grab the Emergency Supply Package (186m) first before landing!');
+          }
+        }
+      } else if (s.delivering && !s.ended) {
+        s.deliverAnim += dt;
+        s.dx += (s.helipad.x + s.helipad.w * 0.5 - s.dx) * Math.min(1, dt * 5);
+        s.dy += (s.helipad.y - 26 - s.dy) * Math.min(1, dt * 5);
+        if (s.deliverAnim >= 1.15) {
+          s.ended = true;
+          const totalScore = Math.round(480 + s.battery * 4 + s.bats * 60);
+          const saved = saveMissionBest('drone-commander', totalScore);
+          setPersonalBest(saved.best);
           setWon(true);
           setPhase('result');
           return;
         }
       }
 
-      setHud({ ringIdx: st.ringIdx, hasPackage: st.hasPackage, battery: Math.round(st.battery) });
-      renderer.render(scene, camera);
-      rafId = requestAnimationFrame(animate);
+      // Camera Follow
+      const targetCam = Math.max(0, Math.min(WORLD_W - viewW, s.dx - viewW * 0.34));
+      s.camX += (targetCam - s.camX) * Math.min(1, dt * 8);
+
+      // ========== LAYERED 2D PARALLAX RENDER ==========
+      ctx.save();
+      ctx.scale(scale, scale);
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
+      skyGrad.addColorStop(0, '#D4EAF8');
+      skyGrad.addColorStop(0.7, '#F5F4EF');
+      skyGrad.addColorStop(1, '#E6E4D8');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      for (let i = 0; i < 6; i++) {
+        const cx = ((i * 410 - s.camX * 0.16) % (viewW + 220)) - 90;
+        drawSoftCloud(ctx, cx < -90 ? cx + viewW + 220 : cx, 64 + (i % 3) * 38, 0.78, 0.8);
+      }
+
+      // Campus Skyline Silhouette (0.35x parallax)
+      for (let bx = -100; bx < viewW + 250; bx += 260) {
+        const anchor = bx + Math.floor((s.camX * 0.35) / 260) * 260;
+        const dx = anchor - s.camX * 0.35;
+        const bh = 95 + ((Math.abs(anchor) / 260) % 3) * 30;
+        fillRoundedRect(ctx, dx, WORLD_H - bh, 150, bh, 8, '#DFE4DE', 'rgba(36,52,47,0.08)', 1.2);
+      }
+
+      // Midground Botanical Trees along Bottom Campus Edge (0.6x)
+      for (let tx = 80; tx < WORLD_W; tx += 280) {
+        const sx = tx - s.camX * 0.6;
+        if (sx < -80 || sx > viewW + 80) continue;
+        drawBotanicalTree(ctx, sx, WORLD_H, 0.72, '#6E9E76', Math.sin(s.time * 1.3 + tx) * 2);
+      }
+
+      // WORLD LAYER
+      ctx.save();
+      ctx.translate(-s.camX, 0);
+
+      // Architectural Passage Pillars & Archways
+      for (const p of s.passages) {
+        fillRoundedRect(ctx, p.x, p.y, p.w, p.h, 8, '#D7DCD8', '#24342F', 1.8);
+        fillRoundedRect(ctx, p.x + 8, p.y + 8, p.w - 16, p.h - 16, 4, '#EFECE1');
+        // Caution edge strip facing flight corridor
+        ctx.fillStyle = '#D99A83';
+        if (p.y === 0) fillRoundedRect(ctx, p.x + 2, p.h - 12, p.w - 4, 10, 3, '#D99A83');
+        else fillRoundedRect(ctx, p.x + 2, p.y + 2, p.w - 4, 10, 3, '#D99A83');
+      }
+
+      // Moving Hazards (Balloons & Suspended Cargo Cranes)
+      for (const m of s.movers) {
+        if (m.kind === 'crane') {
+          ctx.strokeStyle = '#62736C';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(m.x, 0);
+          ctx.lineTo(m.x, m.currY);
+          ctx.stroke();
+          fillRoundedRect(ctx, m.x - m.r, m.currY - m.r, m.r * 2, m.r * 2, 10, '#D99A83', '#24342F', 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 13px Plus Jakarta Sans, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('!', m.x, m.currY + 5);
+        } else {
+          ctx.strokeStyle = '#62736C';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.currY + m.r);
+          ctx.lineTo(m.x, m.currY + m.r + 18);
+          ctx.stroke();
+          ctx.fillStyle = '#E8B77C';
+          ctx.strokeStyle = '#24342F';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(m.x, m.currY, m.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          fillRoundedRect(ctx, m.x - 10, m.currY + m.r + 14, 20, 12, 3, '#8D5B20', '#24342F', 1.4);
+        }
+      }
+
+      // Checkpoints
+      for (const cp of s.checkpoints) {
+        ctx.fillStyle = cp.reached ? '#B9D8B4' : '#DCEEF8';
+        ctx.strokeStyle = cp.reached ? '#3C6A44' : '#2E648F';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(cp.x, cp.y, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#24342F';
+        ctx.font = '800 11px Plus Jakarta Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(cp.reached ? 'SYNC' : 'CP', cp.x, cp.y + 4);
+      }
+
+      // Battery Power-Ups
+      for (const b of s.batteries) {
+        if (b.collected) continue;
+        const bob = Math.sin(s.time * 4 + b.x * 0.02) * 5;
+        fillRoundedRect(ctx, b.x - 13, b.y - 16 + bob, 26, 32, 6, '#ECF6EA', '#3C6A44', 2);
+        fillRoundedRect(ctx, b.x - 5, b.y - 21 + bob, 10, 5, 2, '#3C6A44');
+        ctx.fillStyle = '#527D69';
+        ctx.font = '800 13px Plus Jakarta Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('+%', b.x, b.y + 5 + bob);
+      }
+
+      // Emergency Supply Package (Pickup)
+      if (!s.pkg.collected) {
+        const bob = Math.sin(s.time * 3.8) * 5;
+        ctx.fillStyle = 'rgba(232, 183, 124, 0.34)';
+        ctx.beginPath();
+        ctx.arc(s.pkg.x, s.pkg.y + bob, 32, 0, Math.PI * 2);
+        ctx.fill();
+        fillRoundedRect(ctx, s.pkg.x - 18, s.pkg.y - 16 + bob, 36, 32, 7, '#E8B77C', '#24342F', 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(s.pkg.x - 10, s.pkg.y - 3 + bob, 20, 6);
+        ctx.fillRect(s.pkg.x - 3, s.pkg.y - 10 + bob, 6, 20);
+        ctx.fillStyle = '#24342F';
+        ctx.font = '800 11px Plus Jakarta Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('SUPPLY', s.pkg.x, s.pkg.y - 24 + bob);
+      }
+
+      // Roof Helipad Destination
+      const pad = s.helipad;
+      fillRoundedRect(ctx, pad.x - 18, pad.y + 20, pad.w + 36, 110, 10, '#DDE2DC', '#24342F', 2);
+      fillRoundedRect(ctx, pad.x, pad.y, pad.w, pad.h, 8, s.carrying ? '#B9D8B4' : '#ECEAE1', '#24342F', 2);
+      ctx.fillStyle = '#24342F';
+      ctx.font = '800 13px Plus Jakarta Sans, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('H · MED PAD', pad.x + pad.w / 2, pad.y + 17);
+
+      // Illustrated Quad-Rotor Drone Sprite
+      if (!(s.invuln > 0 && Math.floor(s.time * 16) % 2 === 0)) {
+        ctx.save();
+        ctx.translate(s.dx, s.dy);
+        const tilt = Math.max(-0.28, Math.min(0.28, s.vx * 0.0008));
+        ctx.rotate(tilt);
+
+        // Carried emergency crate tethered smoothly beneath drone
+        if (s.carrying) {
+          ctx.strokeStyle = '#24342F';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 10);
+          ctx.lineTo(0, 22);
+          ctx.stroke();
+          fillRoundedRect(ctx, -12, 20, 24, 20, 5, '#E8B77C', '#24342F', 1.6);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(-6, 28, 12, 4);
+        }
+
+        // Carbon rotor arms & spinning propellers
+        fillRoundedRect(ctx, -28, -4, 56, 7, 3, '#4D5E58', '#24342F', 1.4);
+        const propW = 11 + Math.abs(Math.sin(s.time * 42)) * 12;
+        [-24, 24].forEach((rx) => {
+          fillRoundedRect(ctx, rx - 3, -12, 6, 9, 2, '#24342F');
+          ctx.fillStyle = '#A8CBE8';
+          ctx.strokeStyle = '#2E648F';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(rx, -13, propW, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        // Main streamlined aero chassis
+        fillRoundedRect(ctx, -16, -10, 32, 20, 8, '#527D69', '#24342F', 1.8);
+        fillRoundedRect(ctx, -9, -6, 18, 9, 4, '#A8CBE8', '#24342F', 1.2);
+        ctx.fillStyle = s.battery < 25 ? '#D96B4E' : '#B9D8B4';
+        ctx.beginPath();
+        ctx.arc(10, 3, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      particlesRef.current.draw(ctx, 0, 0);
+      ctx.restore();
+
+      if (statusMsg) {
+        fillRoundedRect(ctx, viewW / 2 - 215, 14, 430, 30, 9, 'rgba(255,255,255,0.95)', '#2E648F', 1.5);
+        ctx.fillStyle = '#24342F';
+        ctx.font = '700 12.5px Plus Jakarta Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(statusMsg, viewW / 2, 33);
+      }
+
+      ctx.restore();
+      rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(animate);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      dispose();
-    };
-  }, [phase, graphicsQuality]);
+    rafId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(rafId);
+  }, [phase, statusMsg]);
 
-  const holdKey = (k, active) => {
-    manualRef.current[k] = active;
-  };
-
-  const objectiveLabel =
-    hud.ringIdx < RINGS.length
-      ? `Fly through Golden Ring ${hud.ringIdx + 1}/${RINGS.length}`
-      : !hud.hasPackage
-      ? 'Pick up the Supply Package at the Amber Pad'
-      : 'Deliver the Package to the Green Helipad';
-
-  const finalScore = hud.ringIdx * 55 + (hud.hasPackage ? 60 : 0) + (won ? hud.battery * 2 : 0);
-  const skillPoints = 14 + Math.round(finalScore / 60);
-  const xpEarned = 60 + Math.round(finalScore / 10);
-  const coinsEarned = 40 + (won ? 50 : 10);
+  const finalScore = Math.max(
+    180,
+    Math.round((won ? 480 : 120) + battery * 4 + batsCollected * 60)
+  );
+  const skillPoints = won ? 14 + batsCollected * 2 : 7;
+  const xpEarned = won ? 80 + batsCollected * 15 : 35;
+  const coinsEarned = won ? 60 + batsCollected * 15 : 20;
 
   return (
     <GameShell
-      title="Drone Commander"
-      levelLabel="2.5D Isometric Flight"
-      objective={objectiveLabel}
+      title="Drone Rescue"
+      levelLabel="Aerial Supply Corridor"
+      objective={hasPackage ? 'Fly to the Roof Helipad and touch down safely!' : 'Fly right, grab batteries, and pick up the Emergency Package!'}
       tutorialType="drone-flight"
       accentColor="#2E648F"
       phase={phase}
-      instructions="Pilot the quadcopter at a steady flight height through all 4 checkpoint rings in order, pick up the supply crate, and deliver it to the destination helipad before battery runs out."
-      controlsText="WASD or Arrow Keys to fly (or touch controls) · Avoid colliding with campus towers."
+      personalBest={personalBest}
+      instructions="Pilot the campus rescue drone horizontally and vertically through architectural arches, dodge cranes & weather balloons, grab batteries, collect the emergency package, and land on the roof helipad."
+      controlsText="WASD or Arrow Keys to Fly"
       headerStats={
-        <div style={{ display: 'flex', gap: 12, fontSize: '0.84rem', fontWeight: 700 }}>
-          <span>Rings {hud.ringIdx}/{RINGS.length}</span>
-          <span>{hud.hasPackage ? 'Cargo: Loaded' : 'Cargo: None'}</span>
-          <span style={{ color: hud.battery <= 25 ? '#8C4730' : '#36845B' }}>Battery {hud.battery}%</span>
+        <div style={{ display: 'flex', gap: 12, fontSize: '0.84rem', fontWeight: 700, alignItems: 'center' }}>
+          <span>Package: {hasPackage ? 'LOCKED' : 'MISSING'}</span>
+          <span style={{ color: battery < 25 ? '#8C4730' : '#3C6A44' }}>Battery: {battery}%</span>
         </div>
       }
       hintAction={
-        <div style={{ display: 'flex', gap: 6 }}>
-          {[['w', 'Up'], ['a', 'Left'], ['s', 'Down'], ['d', 'Right']].map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onPointerDown={() => holdKey(k, true)}
-              onPointerUp={() => holdKey(k, false)}
-              onPointerLeave={() => holdKey(k, false)}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={triggerHint}>
+          Radar Ping
+        </button>
       }
       resultSummary={{
         won,
-        headline: won ? 'Cargo Delivered Safely!' : 'Drone Battery Depleted!',
-        detail: `Passed ${hud.ringIdx}/${RINGS.length} rings with ${hud.battery}% battery left.`,
+        headline: won ? 'Emergency Supply Delivered!' : 'Drone Battery Depleted!',
+        detail: won
+          ? `Delivered emergency supplies safely with ${battery}% battery remaining and ${batsCollected}/4 power cells.`
+          : 'The drone ran out of battery in the corridor. Grab floating +% power cells and keep thrusters smooth!',
         score: finalScore,
         xp: xpEarned,
         coins: coinsEarned,
@@ -342,11 +561,11 @@ export function DroneCommander3D({ graphicsQuality, onComplete, onExit }) {
           coins: coinsEarned,
           score: finalScore,
           won,
-          achievementIds: ['first-mission', 'sky-courier'],
+          achievementIds: won ? ['first-mission', 'sky-courier'] : ['first-mission'],
         })
       }
     >
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
     </GameShell>
   );
 }
