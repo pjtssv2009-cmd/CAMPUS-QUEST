@@ -1,0 +1,58 @@
+export const ACHIEVEMENTS = [
+  {
+    id: 'first-steps',
+    title: 'First Footstep',
+    description: 'Complete your first challenge in any campus zone.',
+    accent: '#527D69',
+    soft: '#E8F0EC',
+  },
+  {
+    id: 'brain-architect',
+    title: 'Mind Architect',
+    description: 'Complete the Brain Arena logic, memory, and math suite.',
+    accent: '#5C569E',
+    soft: '#F1F0FA',
+  },
+  {
+    id: 'career-ready',
+    title: 'Interview Ace',
+    description: 'Complete all Career Quest scenarios and code ordering.',
+    accent: '#2E648F',
+    soft: '#EDF5FC',
+  },
+  {
+    id: 'rival-outpaced',
+    title: 'Rival Outpaced',
+    description: 'Defeat the simulated AI rival AURA-Sim in Knowledge Battle.',
+    accent: '#3C6A44',
+    soft: '#ECF6EA',
+  },
+  {
+    id: 'budget-guardian',
+    title: 'Budget Guardian',
+    description: 'Survive the unexpected expense in Money Master with positive savings.',
+    accent: '#8D5B20',
+    soft: '#FCF4E8',
+  },
+  {
+    id: 'echo-seer',
+    title: 'Echo Seer',
+    description: 'Use Future Echo to preview consequences in Campus Survival.',
+    accent: '#5C569E',
+    soft: '#F1F0FA',
+  },
+  {
+    id: 'synergy-weaver',
+    title: 'Synergy Weaver',
+    description: 'Unlock functional Skill Fusion bonuses in at least 3 skill categories.',
+    accent: '#527D69',
+    soft: '#E8F0EC',
+  },
+  {
+    id: 'campus-laureate',
+    title: 'Campus Laureate',
+    description: 'Complete all five campus zones and finish the Ultimate Student Challenge.',
+    accent: '#8C4730',
+    soft: '#FBF0EC',
+  },
+];

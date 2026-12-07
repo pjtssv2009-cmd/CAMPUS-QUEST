@@ -1,0 +1,50 @@
+:root {
+  /* Mandatory Light Mode Indie Palette */
+  --bg-ivory: #F5F4EF;
+  --bg-ivory-warm: #ECEAE1;
+  --surface: #FFFFFF;
+  --surface-muted: #F9F8F4;
+
+  --primary: #527D69;
+  --primary-dark: #3D6251;
+  --primary-soft: #E8F0EC;
+
+  --accent-lavender: #B9B5E8;
+  --accent-lavender-deep: #5C569E;
+  --accent-lavender-soft: #F1F0FA;
+
+  --accent-green: #B9D8B4;
+  --accent-green-deep: #3C6A44;
+  --accent-green-soft: #ECF6EA;
+
+  --accent-amber: #E8B77C;
+  --accent-amber-deep: #8D5B20;
+  --accent-amber-soft: #FCF4E8;
+
+  --accent-sky: #A8CBE8;
+  --accent-sky-deep: #2E648F;
+  --accent-sky-soft: #EDF5FC;
+
+  --accent-terracotta: #D99A83;
+  --accent-terracotta-deep: #8C4730;
+  --accent-terracotta-soft: #FBF0EC;
+
+  --text-primary: #24342F;
+  --text-secondary: #4D5E58;
+  --text-muted: #62736C;
+
+  --border-subtle: rgba(36, 52, 47, 0.11);
+  --border-strong: rgba(36, 52, 47, 0.22);
+
+  --shadow-soft: 0 8px 28px rgba(36, 52, 47, 0.08);
+  --shadow-float: 0 14px 40px rgba(36, 52, 47, 0.12);
+  --shadow-pill: 0 4px 14px rgba(36, 52, 47, 0.08);
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  --font-display: 'Plus Jakarta Sans', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Manrope', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
