@@ -13,6 +13,18 @@ function pickMatrixCells(gridSize, count) {
   return indices.slice(0, count).sort((a, b) => a - b);
 }
 
+const ARRAY_SORT_STAGE = {
+  id: 'ba-sort-1',
+  type: 'array-sort',
+  title: 'In-Place Array Sorter',
+  timed: true,
+  baseSeconds: 26,
+  initialArray: [42, 15, 38, 9, 27],
+  prompt: 'Click any two tiles to swap them until the array is sorted in ascending order before the timer expires.',
+  hint: 'Move the smallest value (9) to index 0 first, then 15 to index 1.',
+  explanation: 'Selection/Insertion swaps restore sorted order in O(n) swaps—minimizing memory writes.',
+};
+
 export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZone, onClose }) {
   const stages = useMemo(() => {
     const pick = (type) => {
@@ -23,7 +35,7 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
       pick('neural-matrix'),
       pick('logic-gate'),
       pick('binary-decode'),
-      pick('math'),
+      ARRAY_SORT_STAGE,
     ];
   }, [completedChallenges]);
 
@@ -33,22 +45,25 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
   const [feedback, setFeedback] = useState(null);
   const [finished, setFinished] = useState(false);
 
-  // Knowledge Fusion Hints
   const [hintsLeft, setHintsLeft] = useState(fusionBonuses.hintCharges);
   const [revealedHint, setRevealedHint] = useState(false);
-  const [eliminatedOpt, setEliminatedOpt] = useState(null);
 
-  // Neural Matrix Grid state
+  // 1. Neural Matrix
   const [matrixTarget, setMatrixTarget] = useState([]);
   const [matrixSelected, setMatrixSelected] = useState([]);
-  const [matrixPhase, setMatrixPhase] = useState('idle'); // idle | showing | input | done
+  const [matrixPhase, setMatrixPhase] = useState('idle');
   const timerRef = useRef(null);
 
-  // Logic Gate Circuit state
+  // 2. Logic Gate Circuit
   const [bits, setBits] = useState({ A: 0, B: 0, C: 1 });
 
-  // Binary 4-bit opcode state [8, 4, 2, 1]
+  // 3. Binary Opcode
   const [opcodeBits, setOpcodeBits] = useState([0, 0, 0, 0]);
+
+  // 4. Array Sorter
+  const [sortArr, setSortArr] = useState([...ARRAY_SORT_STAGE.initialArray]);
+  const [pickedTile, setPickedTile] = useState(null);
+  const [swapCount, setSwapCount] = useState(0);
 
   const current = stages[stepIndex];
   const [timeLeft, setTimeLeft] = useState(0);
@@ -59,7 +74,6 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
     clearTimeout(timerRef.current);
     setFeedback(null);
     setRevealedHint(false);
-    setEliminatedOpt(null);
 
     if (!current) return;
 
@@ -71,7 +85,10 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
       setBits({ ...current.initialBits });
     } else if (current.type === 'binary-decode') {
       setOpcodeBits([0, 0, 0, 0]);
-    } else if (current.timed) {
+    } else if (current.type === 'array-sort') {
+      setSortArr([...current.initialArray]);
+      setPickedTile(null);
+      setSwapCount(0);
       setTimeLeft(current.baseSeconds + fusionBonuses.extraTimeSeconds);
     }
   }, [stepIndex, current, fusionBonuses.extraTimeSeconds]);
@@ -87,15 +104,13 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
     return () => clearTimeout(id);
   }, [timeLeft, current, feedback, finished]);
 
-  // --- Neural Matrix Handlers ---
+  // Neural Matrix
   const startMatrixFlash = () => {
     if (matrixPhase === 'showing') return;
     soundEngine.playEcho();
     setMatrixSelected([]);
     setMatrixPhase('showing');
-    timerRef.current = setTimeout(() => {
-      setMatrixPhase('input');
-    }, 2200);
+    timerRef.current = setTimeout(() => setMatrixPhase('input'), 2200);
   };
 
   const toggleMatrixCell = (cellIdx) => {
@@ -119,11 +134,11 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
       setFeedback({ ok: true, text: `Exact tensor match! ${current.explanation}` });
     } else {
       soundEngine.playIncorrect();
-      setFeedback({ ok: false, text: `Pattern differed (green cells show the exact tensor). ${current.explanation}` });
+      setFeedback({ ok: false, text: `Pattern differed (green cells mark the active tensor). ${current.explanation}` });
     }
   };
 
-  // --- Logic Gate Handlers ---
+  // Logic Gate Circuit
   const gate1 = bits.A & bits.B;
   const gate2 = bits.C === 1 ? 0 : 1;
   const outputQ = gate1 & gate2;
@@ -147,7 +162,7 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
     }
   };
 
-  // --- Binary Opcode Handlers ---
+  // Binary Opcode
   const weights = [8, 4, 2, 1];
   const binaryDecimal = opcodeBits.reduce((sum, b, idx) => sum + b * weights[idx], 0);
 
@@ -166,21 +181,36 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
       setFeedback({ ok: true, text: `1101₂ = 13 verified! ${current.explanation}` });
     } else {
       soundEngine.playIncorrect();
-      setFeedback({ ok: false, text: `Your switches equal ${binaryDecimal}, not ${current.targetDecimal}. ${current.explanation}` });
+      setFeedback({ ok: false, text: `Your switches sum to ${binaryDecimal}, not ${current.targetDecimal}. ${current.explanation}` });
     }
   };
 
-  // --- Math / Multiple Choice Handler ---
-  const handleOptionSelect = (idx) => {
+  // Array Sorter
+  const handleSortTileClick = (idx) => {
     if (feedback) return;
-    if (idx === current.correctIndex) {
+    if (pickedTile === null) {
+      soundEngine.playClick();
+      setPickedTile(idx);
+      return;
+    }
+    if (pickedTile === idx) {
+      setPickedTile(null);
+      return;
+    }
+    const next = [...sortArr];
+    [next[pickedTile], next[idx]] = [next[idx], next[pickedTile]];
+    const nextSwaps = swapCount + 1;
+    setSortArr(next);
+    setPickedTile(null);
+    setSwapCount(nextSwaps);
+    soundEngine.playMemoryNote(idx % 4);
+
+    const isSorted = next.every((val, i) => i === 0 || next[i - 1] <= val);
+    if (isSorted) {
       soundEngine.playCorrect();
       setCorrectCount((c) => c + 1);
       setClearedIds((ids) => [...ids, current.id]);
-      setFeedback({ ok: true, text: current.explanation });
-    } else {
-      soundEngine.playIncorrect();
-      setFeedback({ ok: false, text: `Correct answer: ${current.options[current.correctIndex]}. ${current.explanation}` });
+      setFeedback({ ok: true, text: `Array sorted in ${nextSwaps} swaps! ${current.explanation}` });
     }
   };
 
@@ -189,10 +219,6 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
     soundEngine.playEcho();
     setHintsLeft((h) => h - 1);
     setRevealedHint(true);
-    if (current.options) {
-      const wrong = current.options.map((_, i) => i).filter((i) => i !== current.correctIndex);
-      if (wrong.length > 0) setEliminatedOpt(wrong[0]);
-    }
   };
 
   const handleNext = () => {
@@ -214,9 +240,8 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
         <div className="game-panel game-panel-narrow">
           <div className="panel-header">
             <div>
-              <div className="zone-pill" style={{ backgroundColor: '#F1F0FA', color: '#5C569E', marginBottom: 6 }}>
-                <Icon name="brain" size={14} />
-                <span>Brain Arena Complete</span>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5C569E', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Brain Arena Complete
               </div>
               <h2>Neural Lab Results</h2>
             </div>
@@ -227,7 +252,7 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
                 <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#5C569E' }}>
                   {correctCount}/{stages.length}
                 </div>
-                <div style={{ fontSize: '0.82rem', color: '#4D5E58', fontWeight: 600 }}>Mind Games Cleared</div>
+                <div style={{ fontSize: '0.82rem', color: '#4D5E58', fontWeight: 600 }}>Games Cleared</div>
               </div>
               <div style={{ padding: 16, borderRadius: 16, backgroundColor: '#E8F0EC', textAlign: 'center' }}>
                 <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#3D6251' }}>+{skillEarned}</div>
@@ -239,7 +264,7 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
               </div>
             </div>
             <p style={{ fontSize: '0.94rem', color: '#4D5E58' }}>
-              Intelligence levels grant extra seconds on timed CS & ML challenges across the campus.
+              Intelligence levels grant extra seconds on timed CS & ML games across campus.
             </p>
           </div>
           <div className="panel-footer" style={{ justifyContent: 'flex-end' }}>
@@ -272,9 +297,8 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
       <div className="game-panel">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#F1F0FA', color: '#5C569E', marginBottom: 6 }}>
-              <Icon name="brain" size={14} />
-              <span>Brain Arena · Mind Game {stepIndex + 1} of {stages.length}</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5C569E', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Brain Arena · Mind Game {stepIndex + 1} of {stages.length}
             </div>
             <h2>{current.title}</h2>
           </div>
@@ -335,7 +359,7 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
             </div>
           )}
 
-          {/* 1. NEURAL MATRIX SPATIAL GRID */}
+          {/* 1. NEURAL MATRIX */}
           {current.type === 'neural-matrix' && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
               <div
@@ -374,16 +398,12 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
                       type="button"
                       disabled={matrixPhase !== 'input' || Boolean(feedback)}
                       onClick={() => toggleMatrixCell(idx)}
-                      aria-label={`Tensor cell ${idx + 1}`}
                       style={{
                         width: 68,
                         height: 68,
                         borderRadius: 14,
                         backgroundColor: bg,
                         border: `2px solid ${border}`,
-                        boxShadow: showLit || isPicked ? '0 4px 12px rgba(92, 86, 158, 0.25)' : '0 2px 6px rgba(36,52,47,0.06)',
-                        transform: showLit || isPicked ? 'translateY(-2px)' : 'none',
-                        transition: 'all 0.14s ease',
                         fontWeight: 800,
                         color: showLit ? '#FFFFFF' : '#24342F',
                       }}
@@ -422,7 +442,7 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
             </div>
           )}
 
-          {/* 2. INTERACTIVE LOGIC GATE CIRCUIT */}
+          {/* 2. LOGIC GATE CIRCUIT */}
           {current.type === 'logic-gate' && (
             <div
               style={{
@@ -436,9 +456,7 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
               }}
             >
               <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#5C569E' }}>{current.ruleText}</div>
-
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14, alignItems: 'center' }}>
-                {/* Inputs Column */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {['A', 'B', 'C'].map((key) => (
                     <button
@@ -462,8 +480,6 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
                     </button>
                   ))}
                 </div>
-
-                {/* Intermediate Gates */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div
                     style={{
@@ -490,8 +506,6 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
                     <div style={{ fontSize: '1.25rem', fontWeight: 800 }}>{gate2}</div>
                   </div>
                 </div>
-
-                {/* Output Pin Q */}
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                   <div
                     style={{
@@ -505,13 +519,11 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      boxShadow: outputQ === 1 ? '0 8px 24px rgba(82,125,105,0.28)' : 'none',
                     }}
                   >
                     <span style={{ fontSize: '0.74rem', fontWeight: 700 }}>OUTPUT Q</span>
                     <span style={{ fontSize: '2rem', fontWeight: 800 }}>{outputQ}</span>
                   </div>
-
                   {!feedback && (
                     <button type="button" className="btn btn-primary btn-sm" onClick={verifyCircuit}>
                       Lock Circuit
@@ -522,7 +534,7 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
             </div>
           )}
 
-          {/* 3. BINARY OPCODE SWITCHBOARD */}
+          {/* 3. BINARY OPCODE */}
           {current.type === 'binary-decode' && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
               <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -543,7 +555,6 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
                       flexDirection: 'column',
                       alignItems: 'center',
                       gap: 6,
-                      boxShadow: bit === 1 ? '0 6px 16px rgba(92,86,158,0.24)' : 'none',
                     }}
                   >
                     <span style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.85 }}>2^{3 - idx} ({weights[idx]})</span>
@@ -551,7 +562,6 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
                   </button>
                 ))}
               </div>
-
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                 <div style={{ padding: '8px 16px', borderRadius: 12, backgroundColor: '#F1F0FA', fontWeight: 800, color: '#5C569E' }}>
                   Current Sum: {binaryDecimal} (Target: {current.targetDecimal})
@@ -565,36 +575,43 @@ export function BrainArenaGame({ fusionBonuses, completedChallenges, onFinishZon
             </div>
           )}
 
-          {/* 4. TIMED ML MATH */}
-          {(current.type === 'math' || current.type === 'pattern') && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-              {current.options.map((opt, idx) => {
-                const isElim = eliminatedOpt === idx;
-                const isCorrect = feedback && idx === current.correctIndex;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={Boolean(feedback) || isElim}
-                    onClick={() => handleOptionSelect(idx)}
-                    style={{
-                      textAlign: 'left',
-                      padding: '16px 18px',
-                      borderRadius: 16,
-                      backgroundColor: isCorrect ? '#ECF6EA' : '#FFFFFF',
-                      border: `1.5px solid ${isCorrect ? '#527D69' : 'rgba(36, 52, 47, 0.16)'}`,
-                      fontWeight: 600,
-                      opacity: isElim ? 0.35 : 1,
-                      textDecoration: isElim ? 'line-through' : 'none',
-                    }}
-                  >
-                    <span style={{ color: '#5C569E', fontWeight: 800, marginRight: 8 }}>
-                      {String.fromCharCode(65 + idx)}.
-                    </span>
-                    {opt}
-                  </button>
-                );
-              })}
+          {/* 4. INTERACTIVE ARRAY SORTER ARCADE */}
+          {current.type === 'array-sort' && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+                {sortArr.map((val, idx) => {
+                  const isPicked = pickedTile === idx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={Boolean(feedback)}
+                      onClick={() => handleSortTileClick(idx)}
+                      style={{
+                        width: 82,
+                        height: 92,
+                        borderRadius: 18,
+                        backgroundColor: isPicked ? '#5C569E' : '#F5F4EF',
+                        color: isPicked ? '#FFFFFF' : '#24342F',
+                        border: `2px solid ${isPicked ? '#24342F' : '#B9B5E8'}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        transform: isPicked ? 'translateY(-4px)' : 'none',
+                        transition: 'all 0.14s ease',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, opacity: 0.7 }}>idx[{idx}]</span>
+                      <span style={{ fontSize: '1.65rem', fontWeight: 800 }}>{val}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#4D5E58' }}>
+                Swaps performed: {swapCount} · {pickedTile !== null ? `Select second tile to swap with idx[${pickedTile}]` : 'Click a tile to swap'}
+              </div>
             </div>
           )}
 

@@ -17,9 +17,8 @@ export function PauseModal({
       <div className="game-panel game-panel-narrow">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#F5F4EF', color: '#4D5E58', marginBottom: 6 }}>
-              <Icon name="pause" size={14} />
-              <span>Paused</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5A6B65', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Paused
             </div>
             <h2>Explorer Profile & Controls</h2>
           </div>

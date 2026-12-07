@@ -42,9 +42,8 @@ export function SkillFusionModal({ skills, onClose }) {
       <div className="game-panel game-panel-wide">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#E8F0EC', color: '#3D6251', marginBottom: 6 }}>
-              <Icon name="fusion" size={14} />
-              <span>Skill Fusion Constellation</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3D6251', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Skill Fusion Constellation
             </div>
             <h2 style={{ fontSize: '1.45rem' }}>Interconnected Campus Mastery</h2>
           </div>

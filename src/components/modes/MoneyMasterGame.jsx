@@ -81,9 +81,8 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
       <div className="game-panel">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#FCF4E8', color: '#8D5B20', marginBottom: 6 }}>
-              <Icon name="finance" size={14} />
-              <span>Money Master · Cloud GPU & Student Budget Lab</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#8D5B20', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Money Master · Cloud GPU & Student Budget Lab
             </div>
             <h2>Allocate Your ₹5,000 Tech-Student Budget</h2>
           </div>

@@ -1,7 +1,55 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { KNOWLEDGE_BATTLE_QUESTIONS } from '../../data/questions';
+import React, { useEffect, useState } from 'react';
 import { Icon } from '../Icons';
 import { soundEngine } from '../../audio/soundEngine';
+
+const BATTLE_ROUNDS = [
+  {
+    id: 'duel-bigo',
+    type: 'bigo-duel',
+    topic: 'Algorithm Speed Duel',
+    prompt: 'Select the asymptotically FASTER time complexity for n = 1,000,000 sorted lookups:',
+    left: { label: 'O(log n)', sub: 'Binary Search · ~20 steps' },
+    right: { label: 'O(n)', sub: 'Linear Scan · ~1,000,000 steps' },
+    correctSide: 'left',
+    hint: 'Logarithmic time halves the search space each iteration.',
+    explanation: 'O(log n) grows dramatically slower than O(n), resolving 1M items in ~20 comparisons.',
+  },
+  {
+    id: 'duel-curve',
+    type: 'curve-fit',
+    topic: 'Visual ML Curve Diagnosis',
+    prompt: 'Inspect the live Training vs Validation accuracy curve below. Which model state is shown?',
+    trainAcc: '99.1%',
+    valAcc: '61.4%',
+    options: ['Underfitting (High Bias)', 'Overfitting (High Variance)', 'Optimal Generalization'],
+    correctIndex: 1,
+    hint: 'Notice the huge 37.7% gap between training and unseen validation accuracy.',
+    explanation: 'High training accuracy paired with poor validation accuracy signals overfitting; add Dropout, L2, or more data.',
+  },
+  {
+    id: 'duel-match',
+    type: 'pair-match',
+    topic: 'CS & Data Science Concept Link',
+    prompt: 'Match each CS/ML concept on the left with its matching behavior on the right:',
+    pairs: [
+      { id: 'p1', left: 'Queue', right: 'FIFO Scheduling' },
+      { id: 'p2', left: 'B-Tree Index', right: 'O(log n) SQL Lookup' },
+      { id: 'p3', left: 'High Recall', right: 'Fewer False Negatives' },
+    ],
+    hint: 'Start with Queue = First-In, First-Out.',
+    explanation: 'Queues follow FIFO, B-Tree indexes accelerate SQL queries in O(log n), and Recall minimizes missed positives.',
+  },
+  {
+    id: 'duel-trace',
+    type: 'code-trace',
+    topic: 'Python Output Duel',
+    prompt: 'Predict the exact stdout of: print(len({1, 2, 2, 3, 3, 3}))',
+    options: ['6', '3', '1', 'TypeError'],
+    correctIndex: 1,
+    hint: 'Curly braces without key:value colons create a Python set.',
+    explanation: 'Python sets deduplicate elements automatically into {1, 2, 3}, returning length 3.',
+  },
+];
 
 export function KnowledgeBattleGame({
   username,
@@ -9,74 +57,88 @@ export function KnowledgeBattleGame({
   onFinishBattle,
   onClose,
 }) {
-  const deck = useMemo(() => KNOWLEDGE_BATTLE_QUESTIONS.slice(0, 6), []);
-  const [qIndex, setQIndex] = useState(0);
+  const [rIndex, setRIndex] = useState(0);
   const [playerScore, setPlayerScore] = useState(0);
   const [rivalScore, setRivalScore] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(16 + fusionBonuses.extraTimeSeconds);
+  const [timeLeft, setTimeLeft] = useState(20 + fusionBonuses.extraTimeSeconds);
   const [answered, setAnswered] = useState(null);
   const [rivalStatus, setRivalStatus] = useState('AURA-Sim scanning...');
   const [hintsLeft, setHintsLeft] = useState(fusionBonuses.hintCharges);
   const [showHint, setShowHint] = useState(false);
-  const [eliminatedOpt, setEliminatedOpt] = useState(null);
   const [clearedIds, setClearedIds] = useState([]);
   const [finished, setFinished] = useState(false);
 
-  const current = deck[qIndex];
+  // Concept Match state
+  const [selectedLeft, setSelectedLeft] = useState(null);
+  const [matchedIds, setMatchedIds] = useState([]);
+
+  const current = BATTLE_ROUNDS[rIndex];
 
   useEffect(() => {
-    setTimeLeft(16 + fusionBonuses.extraTimeSeconds);
+    setTimeLeft(20 + fusionBonuses.extraTimeSeconds);
     setAnswered(null);
     setShowHint(false);
-    setEliminatedOpt(null);
+    setSelectedLeft(null);
+    setMatchedIds([]);
     setRivalStatus('AURA-Sim analyzing...');
-  }, [qIndex, fusionBonuses.extraTimeSeconds]);
+  }, [rIndex, fusionBonuses.extraTimeSeconds]);
 
-  // Simulated AI Rival deterministic local pacing
   useEffect(() => {
     if (finished || answered) return;
-    const delayMs = 4200 + ((qIndex * 1400) % 3400);
+    const delayMs = 4500 + ((rIndex * 1400) % 3200);
     const t = setTimeout(() => {
-      const rivalCorrect = qIndex % 3 !== 1;
+      const rivalCorrect = rIndex !== 1;
       if (rivalCorrect) {
-        setRivalScore((s) => s + 100);
-        setRivalStatus('AURA-Sim locked (+100)');
+        setRivalScore((s) => s + 120);
+        setRivalStatus('AURA-Sim locked (+120)');
       } else {
         setRivalStatus('AURA-Sim missed (+0)');
       }
     }, delayMs);
     return () => clearTimeout(t);
-  }, [qIndex, finished, answered]);
+  }, [rIndex, finished, answered]);
 
   useEffect(() => {
     if (finished || answered) return;
     if (timeLeft <= 0) {
       soundEngine.playIncorrect();
       setStreak(0);
-      setAnswered({ selectedIdx: -1, ok: false });
+      setAnswered({ ok: false });
       return;
     }
     const t = setTimeout(() => setTimeLeft((s) => s - 1), 1000);
     return () => clearTimeout(t);
   }, [timeLeft, finished, answered]);
 
-  const handleAnswer = (idx) => {
-    if (answered) return;
-    const ok = idx === current.correctIndex;
+  const awardPoint = (ok) => {
     if (ok) {
       soundEngine.playCorrect();
       const nextStreak = streak + 1;
       setStreak(nextStreak);
-      const speedBonus = Math.min(40, timeLeft * 2);
-      const streakBonus = (nextStreak - 1) * 20;
-      setPlayerScore((s) => s + 100 + speedBonus + streakBonus);
+      setPlayerScore((s) => s + 120 + Math.min(40, timeLeft * 2) + (nextStreak - 1) * 20);
       setClearedIds((ids) => [...ids, current.id]);
     } else {
       soundEngine.playIncorrect();
       setStreak(0);
     }
-    setAnswered({ selectedIdx: idx, ok });
+    setAnswered({ ok });
+  };
+
+  const handleRightMatch = (rightPairId) => {
+    if (!selectedLeft || answered || matchedIds.includes(rightPairId)) return;
+    if (selectedLeft === rightPairId) {
+      soundEngine.playMemoryNote(matchedIds.length);
+      const nextMatched = [...matchedIds, rightPairId];
+      setMatchedIds(nextMatched);
+      setSelectedLeft(null);
+      if (nextMatched.length === current.pairs.length) {
+        awardPoint(true);
+      }
+    } else {
+      soundEngine.playIncorrect();
+      setSelectedLeft(null);
+    }
   };
 
   const handleUseHint = () => {
@@ -84,25 +146,23 @@ export function KnowledgeBattleGame({
     soundEngine.playEcho();
     setHintsLeft((h) => h - 1);
     setShowHint(true);
-    const wrong = current.options.map((_, i) => i).filter((i) => i !== current.correctIndex);
-    if (wrong.length > 0) setEliminatedOpt(wrong[0]);
   };
 
   const handleNext = () => {
     soundEngine.playClick();
-    if (qIndex + 1 >= deck.length) {
+    if (rIndex + 1 >= BATTLE_ROUNDS.length) {
       setFinished(true);
     } else {
-      setQIndex((i) => i + 1);
+      setRIndex((i) => i + 1);
     }
   };
 
   const playerWon = playerScore >= rivalScore;
-  const skillEarned = 10 + Math.round(playerScore / 70);
-  const xpEarned = 50 + Math.round(playerScore / 10);
+  const skillEarned = 10 + Math.round(playerScore / 65);
+  const xpEarned = 55 + Math.round(playerScore / 10);
   const coinsEarned = 40 + (playerWon ? 45 : 15);
-  const totalBattleBar = Math.max(100, playerScore + rivalScore);
-  const playerPct = Math.round((playerScore / totalBattleBar) * 100);
+  const totalBar = Math.max(100, playerScore + rivalScore);
+  const playerPct = Math.round((playerScore / totalBar) * 100);
 
   if (finished) {
     return (
@@ -110,9 +170,8 @@ export function KnowledgeBattleGame({
         <div className="game-panel game-panel-narrow">
           <div className="panel-header">
             <div>
-              <div className="zone-pill" style={{ backgroundColor: '#ECF6EA', color: '#3C6A44', marginBottom: 6 }}>
-                <Icon name="trophy" size={14} />
-                <span>CS & AI 1v1 Match Complete</span>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3C6A44', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                CS & AI Arena Complete
               </div>
               <h2>{playerWon ? 'Victory Over Simulated Rival!' : 'Close Match — Keep Training!'}</h2>
             </div>
@@ -180,31 +239,19 @@ export function KnowledgeBattleGame({
   }
 
   return (
-    <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="CS and AI Knowledge Battle">
+    <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="CS and AI Arena Duel">
       <div className="game-panel">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#ECF6EA', color: '#3C6A44', marginBottom: 6 }}>
-              <Icon name="knowledge" size={14} />
-              <span>CS · AI · ML Showdown · {current.topic} ({qIndex + 1}/{deck.length})</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3C6A44', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Knowledge Battle · {current.topic} ({rIndex + 1}/{BATTLE_ROUNDS.length})
             </div>
-            <h2>1v1 Arena vs Simulated Rival</h2>
+            <h2>1v1 Arcade vs AURA-Sim</h2>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {streak >= 2 && (
-              <span
-                style={{
-                  padding: '5px 11px',
-                  borderRadius: '999px',
-                  backgroundColor: '#FCF4E8',
-                  color: '#8D5B20',
-                  fontSize: '0.8rem',
-                  fontWeight: 800,
-                }}
-              >
-                {streak}× Streak
-              </span>
+              <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#8D5B20' }}>{streak}× Streak</span>
             )}
             <div
               style={{
@@ -237,34 +284,21 @@ export function KnowledgeBattleGame({
         </div>
 
         <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Live Score & Tug-of-War Meter */}
+          {/* Tug-of-war score bar */}
           <div style={{ backgroundColor: '#F5F4EF', padding: '14px 18px', borderRadius: 16 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <div>
                 <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3C6A44' }}>{username} (You)</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#24342F' }}>{playerScore} pts</div>
+                <div style={{ fontSize: '1.28rem', fontWeight: 800 }}>{playerScore} pts</div>
               </div>
-              <div
-                style={{
-                  padding: '4px 12px',
-                  borderRadius: '999px',
-                  backgroundColor: '#FFFFFF',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  color: '#5A6B65',
-                  border: '1px solid rgba(36,52,47,0.12)',
-                }}
-              >
-                VS · SIMULATED RIVAL
-              </div>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5A6B65' }}>Simulated Rival</div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5A6B65' }}>
-                  AURA-Sim (Local Bot) · {rivalStatus}
+                  AURA-Sim · {rivalStatus}
                 </div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#24342F' }}>{rivalScore} pts</div>
+                <div style={{ fontSize: '1.28rem', fontWeight: 800 }}>{rivalScore} pts</div>
               </div>
             </div>
-
             <div style={{ height: 8, borderRadius: '999px', backgroundColor: '#D99A83', overflow: 'hidden' }}>
               <div
                 style={{
@@ -277,53 +311,162 @@ export function KnowledgeBattleGame({
             </div>
           </div>
 
-          <p style={{ fontSize: '1.08rem', fontWeight: 700, color: '#24342F', lineHeight: 1.5 }}>{current.prompt}</p>
+          <p style={{ fontSize: '1.06rem', fontWeight: 700, color: '#24342F' }}>{current.prompt}</p>
 
           {showHint && (
-            <div
-              style={{
-                padding: '11px 16px',
-                borderRadius: 12,
-                backgroundColor: '#ECF6EA',
-                border: '1px solid #B9D8B4',
-                color: '#3C6A44',
-                fontSize: '0.88rem',
-                fontWeight: 600,
-              }}
-            >
-              Knowledge Fusion Hint: {current.hint}
+            <div style={{ padding: '10px 15px', borderRadius: 12, backgroundColor: '#ECF6EA', color: '#3C6A44', fontWeight: 600, fontSize: '0.88rem' }}>
+              Hint: {current.hint}
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 12 }}>
-            {current.options.map((opt, idx) => {
-              const isElim = eliminatedOpt === idx;
-              const isCorrect = answered && idx === current.correctIndex;
-              const isWrongSelected = answered && answered.selectedIdx === idx && !answered.ok;
-              return (
+          {/* ROUND 1: BIG-O SPEED DUEL */}
+          {current.type === 'bigo-duel' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              {['left', 'right'].map((side) => {
+                const item = current[side];
+                const isWinner = answered && current.correctSide === side;
+                return (
+                  <button
+                    key={side}
+                    type="button"
+                    disabled={Boolean(answered)}
+                    onClick={() => awardPoint(side === current.correctSide)}
+                    style={{
+                      padding: '28px 20px',
+                      borderRadius: 20,
+                      backgroundColor: isWinner ? '#ECF6EA' : '#FFFFFF',
+                      border: `2px solid ${isWinner ? '#527D69' : 'rgba(36,52,47,0.16)'}`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <span style={{ fontSize: '1.8rem', fontWeight: 800, color: '#3C6A44' }}>{item.label}</span>
+                    <span style={{ fontSize: '0.86rem', color: '#5A6B65', fontWeight: 600 }}>{item.sub}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ROUND 2: VISUAL ML LOSS/ACCURACY CURVE CLASSIFIER */}
+          {current.type === 'curve-fit' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18, alignItems: 'center' }}>
+              <div style={{ padding: 16, borderRadius: 18, backgroundColor: '#F5F4EF', border: '1px solid rgba(36,52,47,0.12)' }}>
+                <svg viewBox="0 0 280 160" style={{ width: '100%' }}>
+                  <line x1="28" y1="132" x2="262" y2="132" stroke="#24342F" strokeWidth="1.5" />
+                  <line x1="28" y1="20" x2="28" y2="132" stroke="#24342F" strokeWidth="1.5" />
+                  {/* Training curve climbing to 99% */}
+                  <path d="M30 115 Q95 36 255 24" fill="none" stroke="#527D69" strokeWidth="3.2" strokeLinecap="round" />
+                  {/* Validation curve plateauing & dipping at 61% */}
+                  <path d="M30 118 Q105 68 165 74 T255 86" fill="none" stroke="#8C4730" strokeWidth="3.2" strokeDasharray="5 4" strokeLinecap="round" />
+                  <text x="165" y="22" fontSize="10" fontWeight="800" fill="#527D69">Train: {current.trainAcc}</text>
+                  <text x="165" y="102" fontSize="10" fontWeight="800" fill="#8C4730">Val: {current.valAcc}</text>
+                </svg>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {current.options.map((opt, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={Boolean(answered)}
+                    onClick={() => awardPoint(idx === current.correctIndex)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '14px 16px',
+                      borderRadius: 14,
+                      backgroundColor: answered && idx === current.correctIndex ? '#ECF6EA' : '#FFFFFF',
+                      border: `1.5px solid ${answered && idx === current.correctIndex ? '#527D69' : 'rgba(36,52,47,0.16)'}`,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ROUND 3: INTERACTIVE CONCEPT CONNECTOR */}
+          {current.type === 'pair-match' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {current.pairs.map((p) => {
+                  const done = matchedIds.includes(p.id);
+                  const active = selectedLeft === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={done || Boolean(answered)}
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setSelectedLeft(p.id);
+                      }}
+                      style={{
+                        padding: '14px 16px',
+                        borderRadius: 14,
+                        backgroundColor: done ? '#ECF6EA' : active ? '#527D69' : '#FFFFFF',
+                        color: active ? '#FFFFFF' : '#24342F',
+                        border: '1.5px solid rgba(36,52,47,0.16)',
+                        fontWeight: 800,
+                      }}
+                    >
+                      {p.left}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {[current.pairs[1], current.pairs[2], current.pairs[0]].map((p) => {
+                  const done = matchedIds.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={done || Boolean(answered) || !selectedLeft}
+                      onClick={() => handleRightMatch(p.id)}
+                      style={{
+                        padding: '14px 16px',
+                        borderRadius: 14,
+                        backgroundColor: done ? '#ECF6EA' : '#F5F4EF',
+                        border: '1.5px solid rgba(36,52,47,0.16)',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {p.right}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ROUND 4: PYTHON OUTPUT */}
+          {current.type === 'code-trace' && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+              {current.options.map((opt, idx) => (
                 <button
                   key={idx}
                   type="button"
-                  disabled={Boolean(answered) || isElim}
-                  onClick={() => handleAnswer(idx)}
+                  disabled={Boolean(answered)}
+                  onClick={() => awardPoint(idx === current.correctIndex)}
                   style={{
-                    textAlign: 'left',
-                    padding: '15px 18px',
+                    padding: '18px 12px',
                     borderRadius: 16,
-                    backgroundColor: isCorrect ? '#ECF6EA' : isWrongSelected ? '#FBF0EC' : '#FFFFFF',
-                    border: `1.5px solid ${
-                      isCorrect ? '#527D69' : isWrongSelected ? '#D99A83' : 'rgba(36, 52, 47, 0.16)'
-                    }`,
-                    fontWeight: 600,
-                    opacity: isElim ? 0.35 : 1,
-                    textDecoration: isElim ? 'line-through' : 'none',
+                    backgroundColor: answered && idx === current.correctIndex ? '#ECF6EA' : '#FFFFFF',
+                    border: `1.5px solid ${answered && idx === current.correctIndex ? '#527D69' : 'rgba(36,52,47,0.16)'}`,
+                    fontWeight: 800,
+                    fontSize: '1.1rem',
                   }}
                 >
                   {opt}
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
 
           {answered && (
             <div
@@ -347,7 +490,7 @@ export function KnowledgeBattleGame({
           </span>
           {answered && (
             <button type="button" className="btn btn-primary" onClick={handleNext}>
-              <span>{qIndex + 1 >= deck.length ? 'Finish Match' : 'Next Question'}</span>
+              <span>{rIndex + 1 >= BATTLE_ROUNDS.length ? 'Finish Match' : 'Next Round'}</span>
               <Icon name="arrow-right" size={16} />
             </button>
           )}

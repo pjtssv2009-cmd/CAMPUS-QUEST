@@ -193,7 +193,7 @@ export function Hud({
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={onOpenLeaderboard}
-          aria-label="Open Local Leaderboard and Achievements"
+          aria-label="Open Local Leaderboard"
         >
           <Icon name="trophy" size={16} color="#8D5B20" />
           <span>Ranks</span>

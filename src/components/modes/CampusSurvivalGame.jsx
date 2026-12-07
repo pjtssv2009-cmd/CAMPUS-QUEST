@@ -70,9 +70,8 @@ export function CampusSurvivalGame({ fusionBonuses, onFinishZone, onClose }) {
         <div className="game-panel game-panel-narrow">
           <div className="panel-header">
             <div>
-              <div className="zone-pill" style={{ backgroundColor: '#FBF0EC', color: '#8C4730', marginBottom: 6 }}>
-                <Icon name="life" size={14} />
-                <span>Day Simulation Complete</span>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#8C4730', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Day Simulation Complete
               </div>
               <h2>Campus Survival Wrap-Up</h2>
             </div>
@@ -130,9 +129,8 @@ export function CampusSurvivalGame({ fusionBonuses, onFinishZone, onClose }) {
       <div className="game-panel">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#FBF0EC', color: '#8C4730', marginBottom: 6 }}>
-              <Icon name="life" size={14} />
-              <span>{current.period} · Block {dayIndex + 1}/{CAMPUS_SURVIVAL_DAYS.length}</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#8C4730', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              {current.period} · Block {dayIndex + 1}/{CAMPUS_SURVIVAL_DAYS.length}
             </div>
             <h2>{current.title}</h2>
           </div>

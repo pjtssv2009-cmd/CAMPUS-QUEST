@@ -79,9 +79,8 @@ export function FinalChallengeModal({
         <div className="game-panel game-panel-wide">
           <div className="panel-header">
             <div>
-              <div className="zone-pill" style={{ backgroundColor: ending.softColor, color: ending.badgeColor, marginBottom: 6 }}>
-                <Icon name="trophy" size={14} />
-                <span>Ultimate Student Challenge Complete</span>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: ending.badgeColor, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Ultimate Student Challenge Complete
               </div>
               <h2 style={{ fontSize: '1.65rem' }}>{ending.title}</h2>
             </div>
@@ -183,9 +182,8 @@ export function FinalChallengeModal({
       <div className="game-panel">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#E8F0EC', color: '#3D6251', marginBottom: 6 }}>
-              <Icon name="spark" size={14} />
-              <span>Ultimate Capstone Challenge · {stageIdx + 1} of {FINAL_CHALLENGE_STAGES.length}</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3D6251', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Ultimate Capstone Challenge · {stageIdx + 1} of {FINAL_CHALLENGE_STAGES.length}
             </div>
             <h2>{stage.title}</h2>
           </div>

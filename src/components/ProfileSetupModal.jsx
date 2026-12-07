@@ -17,20 +17,20 @@ export function ProfileSetupModal({ onConfirm, onCancel }) {
 
   return (
     <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="Create Student Explorer Profile">
-      <form className="game-panel game-panel-narrow" onSubmit={handleSubmit}>
+      <form className="game-panel" style={{ maxWidth: 780 }} onSubmit={handleSubmit}>
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#E8F0EC', color: '#3D6251', marginBottom: 6 }}>
-              <span>New Student Profile</span>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#527D69', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              New Explorer Profile
             </div>
-            <h2>Begin Your Campus Journey</h2>
+            <h2>Choose Your 3D Character</h2>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel} aria-label="Close">
             <Icon name="close" size={16} />
           </button>
         </div>
 
-        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div>
             <label
               htmlFor="cq-username"
@@ -60,7 +60,7 @@ export function ProfileSetupModal({ onConfirm, onCancel }) {
 
           <div>
             <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 10 }}>
-              Choose Your Stylized Student Avatar
+              Select One of 6 Stylized Student Avatars
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
               {AVATAR_OPTIONS.map((av) => {
@@ -71,21 +71,21 @@ export function ProfileSetupModal({ onConfirm, onCancel }) {
                     type="button"
                     onClick={() => setAvatarId(av.id)}
                     style={{
-                      padding: '16px 12px',
+                      padding: '14px 12px',
                       borderRadius: 18,
                       backgroundColor: selected ? '#E8F0EC' : '#F9F8F4',
                       border: `2px solid ${selected ? '#527D69' : 'rgba(36, 52, 47, 0.1)'}`,
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
-                      gap: 8,
+                      gap: 7,
                       textAlign: 'center',
                     }}
                   >
-                    <AvatarPortrait avatarId={av.id} size={64} />
-                    <div style={{ fontWeight: 800, fontSize: '0.96rem', color: '#24342F' }}>{av.name}</div>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: av.accent }}>{av.role}</div>
-                    <div style={{ fontSize: '0.74rem', color: '#5A6B65' }}>{av.motif}</div>
+                    <AvatarPortrait avatarId={av.id} size={62} />
+                    <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#24342F' }}>{av.name}</div>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: av.accent }}>{av.role}</div>
+                    <div style={{ fontSize: '0.72rem', color: '#5A6B65' }}>{av.motif}</div>
                   </button>
                 );
               })}

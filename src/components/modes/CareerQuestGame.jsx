@@ -10,18 +10,27 @@ function shuffleDeterministic(items) {
   return [...items].reverse();
 }
 
+const SLA_TUNER_STAGE = {
+  id: 'cq-sla-1',
+  type: 'sla-tuner',
+  category: 'AI Systems Production Tuner',
+  title: 'Production ML SLA Balancer',
+  prompt:
+    'Tune Quantization, Batch Size, and Cache TTL so your live AI API meets ALL production targets: Latency ≤ 120ms, F1 ≥ 89%, and Monthly Cost ≤ ₹2,800.',
+  explanation: 'INT8/FP16 quantization + response caching slashes P95 latency and GPU spend while keeping F1 well above SLA.',
+};
+
 export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZone, onClose }) {
-  // 4 distinct engineering stages: Bug Hunt 1 (ML Leakage), ML Pipeline Builder, Bug Hunt 2 (DSA), Interview Trade-off
   const stages = useMemo(() => {
-    const pick = (idFallback, filterFn) => {
+    const pick = (filterFn) => {
       const list = CAREER_QUEST_CHALLENGES.filter(filterFn);
-      return list.find((c) => !completedChallenges.includes(c.id)) || list[0] || CAREER_QUEST_CHALLENGES[idFallback];
+      return list.find((c) => !completedChallenges.includes(c.id)) || list[0];
     };
     return [
       CAREER_QUEST_CHALLENGES.find((c) => c.id === 'cq-bug-1'),
-      pick(1, (c) => c.type === 'code-order'),
+      pick((c) => c.type === 'code-order'),
       CAREER_QUEST_CHALLENGES.find((c) => c.id === 'cq-bug-2'),
-      pick(3, (c) => c.type === 'scenario'),
+      SLA_TUNER_STAGE,
     ].filter(Boolean);
   }, [completedChallenges]);
 
@@ -34,6 +43,11 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
   const [selectedBugLine, setSelectedBugLine] = useState(null);
   const [finished, setFinished] = useState(false);
 
+  // SLA Tuner state
+  const [quant, setQuant] = useState('FP32'); // FP32 | FP16 | INT8
+  const [batch, setBatch] = useState(1); // 1 | 4 | 8
+  const [cacheTtl, setCacheTtl] = useState('Off'); // Off | 60s | 300s
+
   const current = stages[stepIndex];
   const [orderedBlocks, setOrderedBlocks] = useState(() =>
     current.type === 'code-order' ? shuffleDeterministic(current.blocks) : []
@@ -43,10 +57,26 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
     setSelectedBugLine(null);
     if (stage?.type === 'code-order') {
       setOrderedBlocks(shuffleDeterministic(stage.blocks));
-    } else {
-      setOrderedBlocks([]);
+    }
+    if (stage?.type === 'sla-tuner') {
+      setQuant('FP32');
+      setBatch(1);
+      setCacheTtl('Off');
     }
   };
+
+  // Compute live SLA metrics
+  const quantLatency = quant === 'INT8' ? 75 : quant === 'FP16' ? 125 : 260;
+  const batchLatency = batch === 8 ? 35 : batch === 4 ? 15 : 0;
+  const cacheSaveMs = cacheTtl === '300s' ? 45 : cacheTtl === '60s' ? 25 : 0;
+  const p95Latency = Math.max(45, quantLatency + batchLatency - cacheSaveMs);
+
+  const f1Score = quant === 'INT8' ? 88.5 : quant === 'FP16' ? 91.5 : 93.0;
+  const monthlyCost =
+    (quant === 'FP32' ? 3900 : quant === 'FP16' ? 2700 : 1900) -
+    (cacheTtl === '300s' ? 500 : cacheTtl === '60s' ? 250 : 0);
+
+  const slaPassed = p95Latency <= 120 && f1Score >= 89 && monthlyCost <= 2800;
 
   const handleBugLineClick = (lineNum) => {
     if (feedback) return;
@@ -65,28 +95,6 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
       }
       soundEngine.playIncorrect();
       setFeedback({ ok: false, text: `The bug was on Line ${current.bugLineNum}. ${current.explanation}` });
-    }
-  };
-
-  const handleScenarioChoice = (opt, idx) => {
-    if (feedback) return;
-    if (idx !== current.bestIndex && retryLeft > 0 && !retryPrompt) {
-      soundEngine.playEcho();
-      setRetryLeft((r) => r - 1);
-      setRetryPrompt(true);
-      return;
-    }
-
-    setRetryPrompt(false);
-    if (idx === current.bestIndex) {
-      soundEngine.playCorrect();
-      setPoints((p) => p + 2);
-      setClearedIds((ids) => [...ids, current.id]);
-      setFeedback({ ok: true, text: opt.feedback });
-    } else {
-      soundEngine.playIncorrect();
-      setPoints((p) => p + opt.score);
-      setFeedback({ ok: false, text: opt.feedback });
     }
   };
 
@@ -115,6 +123,25 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
     }
   };
 
+  const handleDeploySla = () => {
+    if (feedback) return;
+    if (slaPassed) {
+      soundEngine.playCorrect();
+      setPoints((p) => p + 2);
+      setClearedIds((ids) => [...ids, current.id]);
+      setFeedback({ ok: true, text: `All 3 production SLAs green! ${current.explanation}` });
+    } else {
+      if (retryLeft > 0 && !retryPrompt) {
+        soundEngine.playEcho();
+        setRetryLeft((r) => r - 1);
+        setRetryPrompt(true);
+        return;
+      }
+      soundEngine.playIncorrect();
+      setFeedback({ ok: false, text: `SLA missed (${p95Latency}ms, ${f1Score}% F1, ₹${monthlyCost}). Try FP16 + Batch 1 + Cache 60s/300s!` });
+    }
+  };
+
   const handleNext = () => {
     soundEngine.playClick();
     if (stepIndex + 1 >= stages.length) {
@@ -138,9 +165,8 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
         <div className="game-panel game-panel-narrow">
           <div className="panel-header">
             <div>
-              <div className="zone-pill" style={{ backgroundColor: '#EDF5FC', color: '#2E648F', marginBottom: 6 }}>
-                <Icon name="career" size={14} />
-                <span>Career Quest Complete</span>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#2E648F', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Career Quest Complete
               </div>
               <h2>Engineering Studio Assessment</h2>
             </div>
@@ -161,7 +187,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
               </div>
             </div>
             <p style={{ fontSize: '0.94rem', color: '#4D5E58' }}>
-              Career Readiness unlocks bonus interview retries and executive architectural options in the Ultimate Capstone Spire.
+              Career Readiness unlocks bonus retries and executive engineering choices in the Ultimate Capstone Spire.
             </p>
           </div>
           <div className="panel-footer" style={{ justifyContent: 'flex-end' }}>
@@ -194,25 +220,15 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
       <div className="game-panel">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#EDF5FC', color: '#2E648F', marginBottom: 6 }}>
-              <Icon name="career" size={14} />
-              <span>Career Quest · {current.category} ({stepIndex + 1}/{stages.length})</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#2E648F', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Career Quest · {current.category} ({stepIndex + 1}/{stages.length})
             </div>
             <h2>{current.title}</h2>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span
-              style={{
-                padding: '6px 12px',
-                borderRadius: '999px',
-                backgroundColor: '#EDF5FC',
-                color: '#2E648F',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-              }}
-            >
-              Bonus Retry: {retryLeft}
+            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#2E648F' }}>
+              Bonus Retries: {retryLeft}
             </span>
             <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Exit Career Quest">
               <Icon name="close" size={16} />
@@ -235,11 +251,11 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
                 fontSize: '0.9rem',
               }}
             >
-              Career Readiness Fusion Activated! Take a second look before locking your answer.
+              Career Readiness Fusion Activated! Adjust your solution before locking the deploy.
             </div>
           )}
 
-          {/* BUG HUNTER INTERACTIVE CODE INSPECTOR */}
+          {/* BUG HUNTER */}
           {current.type === 'bug-hunt' && (
             <div
               style={{
@@ -278,13 +294,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
                     <span style={{ width: 22, fontWeight: 800, color: '#62736C', fontSize: '0.84rem' }}>
                       {line.num}
                     </span>
-                    <code
-                      style={{
-                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                        fontSize: '0.9rem',
-                        color: '#24342F',
-                      }}
-                    >
+                    <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.9rem', color: '#24342F' }}>
                       {line.code}
                     </code>
                   </button>
@@ -293,12 +303,9 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
             </div>
           )}
 
-          {/* ML PIPELINE ARCHITECT */}
+          {/* ML PIPELINE BUILDER */}
           {current.type === 'code-order' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ fontSize: '0.84rem', color: '#4D5E58', fontWeight: 600 }}>
-                Reorder the 4 ML pipeline stages from top to bottom:
-              </div>
               {orderedBlocks.map((block, idx) => (
                 <div
                   key={block.id}
@@ -314,42 +321,16 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <span
-                      style={{
-                        width: 26,
-                        height: 26,
-                        borderRadius: '50%',
-                        backgroundColor: '#FFFFFF',
-                        color: '#2E648F',
-                        fontWeight: 800,
-                        fontSize: '0.82rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {idx + 1}
-                    </span>
+                    <span style={{ fontWeight: 800, color: '#2E648F' }}>{idx + 1}.</span>
                     <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.88rem', color: '#24342F' }}>
                       {block.code}
                     </code>
                   </div>
-
                   <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={idx === 0 || Boolean(feedback)}
-                      onClick={() => moveBlock(idx, -1)}
-                    >
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={idx === 0 || Boolean(feedback)} onClick={() => moveBlock(idx, -1)}>
                       Up
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={idx === orderedBlocks.length - 1 || Boolean(feedback)}
-                      onClick={() => moveBlock(idx, 1)}
-                    >
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={idx === orderedBlocks.length - 1 || Boolean(feedback)} onClick={() => moveBlock(idx, 1)}>
                       Down
                     </button>
                   </div>
@@ -365,31 +346,116 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
             </div>
           )}
 
-          {/* TECH INTERVIEW SCENARIO */}
-          {current.type === 'scenario' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {current.options.map((opt, idx) => {
-                const isBest = feedback && idx === current.bestIndex;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={Boolean(feedback)}
-                    onClick={() => handleScenarioChoice(opt, idx)}
-                    style={{
-                      textAlign: 'left',
-                      padding: '16px 18px',
-                      borderRadius: 16,
-                      backgroundColor: isBest ? '#ECF6EA' : '#FFFFFF',
-                      border: `1.5px solid ${isBest ? '#527D69' : 'rgba(36, 52, 47, 0.16)'}`,
-                      fontWeight: 600,
-                      fontSize: '0.95rem',
-                    }}
-                  >
-                    {opt.text}
+          {/* INTERACTIVE SLA TUNER GAME */}
+          {current.type === 'sla-tuner' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Live Telemetry Readout */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                <div
+                  style={{
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: p95Latency <= 120 ? '#ECF6EA' : '#FBF0EC',
+                    border: `1.5px solid ${p95Latency <= 120 ? '#527D69' : '#D99A83'}`,
+                  }}
+                >
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#4D5E58' }}>P95 Latency (Target ≤ 120ms)</div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 800 }}>{p95Latency} ms</div>
+                </div>
+                <div
+                  style={{
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: f1Score >= 89 ? '#ECF6EA' : '#FBF0EC',
+                    border: `1.5px solid ${f1Score >= 89 ? '#527D69' : '#D99A83'}`,
+                  }}
+                >
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#4D5E58' }}>Validation F1 (Target ≥ 89%)</div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 800 }}>{f1Score}%</div>
+                </div>
+                <div
+                  style={{
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: monthlyCost <= 2800 ? '#ECF6EA' : '#FBF0EC',
+                    border: `1.5px solid ${monthlyCost <= 2800 ? '#527D69' : '#D99A83'}`,
+                  }}
+                >
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#4D5E58' }}>Monthly GPU (Target ≤ ₹2,800)</div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 800 }}>₹{monthlyCost}</div>
+                </div>
+              </div>
+
+              {/* 3 Interactive Engineering Dials */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                <div style={{ padding: 14, borderRadius: 16, backgroundColor: '#F5F4EF' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 800, marginBottom: 8 }}>Precision Quantization</div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {['FP32', 'FP16', 'INT8'].map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        disabled={Boolean(feedback)}
+                        className={quant === q ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setQuant(q);
+                        }}
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ padding: 14, borderRadius: 16, backgroundColor: '#F5F4EF' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 800, marginBottom: 8 }}>Micro-Batch Size</div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {[1, 4, 8].map((b) => (
+                      <button
+                        key={b}
+                        type="button"
+                        disabled={Boolean(feedback)}
+                        className={batch === b ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setBatch(b);
+                        }}
+                      >
+                        {b}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ padding: 14, borderRadius: 16, backgroundColor: '#F5F4EF' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 800, marginBottom: 8 }}>Redis Cache TTL</div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {['Off', '60s', '300s'].map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        disabled={Boolean(feedback)}
+                        className={cacheTtl === c ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setCacheTtl(c);
+                        }}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {!feedback && (
+                <div>
+                  <button type="button" className="btn btn-primary" onClick={handleDeploySla}>
+                    Deploy Production Configuration
                   </button>
-                );
-              })}
+                </div>
+              )}
             </div>
           )}
 
@@ -415,7 +481,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
           </span>
           {feedback && (
             <button type="button" className="btn btn-primary" onClick={handleNext}>
-              <span>{stepIndex + 1 >= stages.length ? 'Finish Studio Evaluation' : 'Next Engineering Challenge'}</span>
+              <span>{stepIndex + 1 >= stages.length ? 'Finish Studio Evaluation' : 'Next Engineering Game'}</span>
               <Icon name="arrow-right" size={16} />
             </button>
           )}

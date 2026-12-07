@@ -7,9 +7,8 @@ export function HowToPlayModal({ onClose }) {
       <div className="game-panel game-panel-narrow">
         <div className="panel-header">
           <div>
-            <div className="zone-pill" style={{ backgroundColor: '#E8F0EC', color: '#3D6251', marginBottom: 6 }}>
-              <Icon name="compass" size={14} />
-              <span>Explorer Guide</span>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3D6251', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Explorer Guide
             </div>
             <h2>How to Play Campus Quest</h2>
           </div>

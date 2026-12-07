@@ -499,7 +499,6 @@ export default function App() {
       {activeOverlay === 'leaderboard' && (
         <LeaderboardModal
           leaderboard={leaderboard}
-          unlockedAchievements={profile?.achievements || []}
           onClose={() => setActiveOverlay(null)}
         />
       )}
