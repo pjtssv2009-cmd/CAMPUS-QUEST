@@ -11,6 +11,7 @@ export function MainMenu({
   onContinueJourney,
   onOpenHowToPlay,
   onOpenLeaderboard,
+  onOpenSettings,
   onToggleSound,
   onToggleFullscreen,
 }) {
@@ -79,7 +80,7 @@ export function MainMenu({
         </g>
       </svg>
 
-      {/* Clean Top Controls (No pill badge clutter) */}
+      {/* Top Controls */}
       <div
         style={{
           position: 'relative',
@@ -91,6 +92,9 @@ export function MainMenu({
           gap: 10,
         }}
       >
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenSettings}>
+          Settings
+        </button>
         <button
           type="button"
           className="btn btn-secondary btn-sm"
@@ -143,13 +147,13 @@ export function MainMenu({
             >
               CAMPUS QUEST
             </h1>
-            <p style={{ fontSize: '1.16rem', fontWeight: 600, color: '#4D5E58', marginTop: 10 }}>
-              Your choices. Your skills. Your future.
+            <p style={{ fontSize: '1.2rem', fontWeight: 700, color: '#4D5E58', marginTop: 10 }}>
+              Play. Think. Master. Conquer.
             </p>
           </div>
 
           <p style={{ fontSize: '0.97rem', color: '#4D5E58', maxWidth: 490 }}>
-            Crack neural tensor grids, build combinational logic gates, tune live AI production latency, outsmart AURA-Sim in CS & ML duels, and survive hackathon week.
+            Explore eight isometric campus landmarks, master ten distinct arcade, puzzle, and strategy games, fuse five connected skills, and conquer the Championship Arena.
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 370 }}>
@@ -228,8 +232,8 @@ export function MainMenu({
           justifyContent: 'space-between',
         }}
       >
-        <span>Neural Matrix · Logic Gates · Bug Hunter · SLA Tuner · Future Echo</span>
-        <span>Progress saved locally in your browser</span>
+        <span>10 Playable Games · 5-Skill Fusion · 3-Stage Campus Championship</span>
+        <span>Offline-ready · Saved locally in browser</span>
       </footer>
     </div>
   );

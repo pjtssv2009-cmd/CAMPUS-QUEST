@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CAMPUS_ZONES,
-  CAPSTONE_ZONE,
+  CAMPUS_BUILDINGS,
+  CORE_GAME_IDS,
   PATH_NODES,
   findWalkPath,
 } from './data/campusMap';
@@ -24,12 +24,19 @@ import { SkillFusionModal } from './components/SkillFusionModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { PauseModal } from './components/PauseModal';
-import { FinalChallengeModal } from './components/FinalChallengeModal';
-import { BrainArenaGame } from './components/modes/BrainArenaGame';
-import { CareerQuestGame } from './components/modes/CareerQuestGame';
-import { KnowledgeBattleGame } from './components/modes/KnowledgeBattleGame';
-import { MoneyMasterGame } from './components/modes/MoneyMasterGame';
-import { CampusSurvivalGame } from './components/modes/CampusSurvivalGame';
+import { SettingsModal } from './components/SettingsModal';
+import { ZoneSelectorModal } from './components/ZoneSelectorModal';
+import { ChampionshipModal } from './components/ChampionshipModal';
+import { MemoryMatrixGame } from './components/games/MemoryMatrixGame';
+import { CircuitMasterGame } from './components/games/CircuitMasterGame';
+import { NumberFusionGame } from './components/games/NumberFusionGame';
+import { DeadlineDashGame } from './components/games/DeadlineDashGame';
+import { TowerBuilderGame } from './components/games/TowerBuilderGame';
+import { CampusEscapeGame } from './components/games/CampusEscapeGame';
+import { ShapeArchitectGame } from './components/games/ShapeArchitectGame';
+import { RouteGeniusGame } from './components/games/RouteGeniusGame';
+import { MoneyMasterGame } from './components/games/MoneyMasterGame';
+import { KnowledgeBattleGame } from './components/games/KnowledgeBattleGame';
 import { Icon } from './components/Icons';
 
 export default function App() {
@@ -37,15 +44,23 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState(() => loadLeaderboard());
   const [screen, setScreen] = useState('menu'); // 'menu' | 'campus'
   const [showProfileSetup, setShowProfileSetup] = useState(false);
-  const [activeZoneId, setActiveZoneId] = useState(null);
-  const [activeOverlay, setActiveOverlay] = useState(null); // 'fusion' | 'leaderboard' | 'howto' | 'pause'
+
+  const [selectedBuilding, setSelectedBuilding] = useState(null);
+  const [activeGameId, setActiveGameId] = useState(null);
+  const [showChampionship, setShowChampionship] = useState(false);
+  const [activeOverlay, setActiveOverlay] = useState(null); // 'fusion' | 'leaderboard' | 'howto' | 'pause' | 'settings'
   const [toasts, setToasts] = useState([]);
+
   const [soundEnabled, setSoundEnabled] = useState(() => {
     const p = loadProfile();
     return p ? p.soundEnabled !== false : true;
   });
+  const [ambientEnabled, setAmbientEnabled] = useState(() => {
+    const p = loadProfile();
+    return p ? p.ambientEnabled !== false : true;
+  });
 
-  // Character walking state on the campus graph
+  // Walking avatar state
   const [currentNodeId, setCurrentNodeId] = useState('plaza');
   const [walkerPos, setWalkerPos] = useState(PATH_NODES.plaza);
   const [isWalking, setIsWalking] = useState(false);
@@ -54,20 +69,20 @@ export default function App() {
 
   useEffect(() => {
     soundEngine.setEnabled(soundEnabled);
-    if (screen === 'campus' && soundEnabled) {
+    if (screen === 'campus' && soundEnabled && ambientEnabled) {
       soundEngine.startAmbient();
     } else {
       soundEngine.stopAmbient();
     }
     return () => soundEngine.stopAmbient();
-  }, [soundEnabled, screen]);
+  }, [soundEnabled, ambientEnabled, screen]);
 
   const pushToast = useCallback((title, detail, accent = '#527D69') => {
     const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-3), { id, title, detail, accent }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4200);
+    }, 4000);
   }, []);
 
   const persistProfile = useCallback((updater) => {
@@ -84,16 +99,25 @@ export default function App() {
     [profile?.skills]
   );
 
-  const capstoneUnlocked = (profile?.completedZones?.length || 0) >= 5;
+  const coreClearedCount = useMemo(() => {
+    if (!profile) return 0;
+    return CORE_GAME_IDS.filter((id) => profile.completedGames.includes(id)).length;
+  }, [profile]);
+
+  const championshipUnlocked = coreClearedCount >= CORE_GAME_IDS.length;
 
   const toggleSound = () => {
     const next = !soundEnabled;
     setSoundEnabled(next);
     soundEngine.setEnabled(next);
     if (next) soundEngine.playClick();
-    if (profile) {
-      persistProfile((p) => ({ ...p, soundEnabled: next }));
-    }
+    if (profile) persistProfile((p) => ({ ...p, soundEnabled: next }));
+  };
+
+  const toggleAmbient = () => {
+    const next = !ambientEnabled;
+    setAmbientEnabled(next);
+    if (profile) persistProfile((p) => ({ ...p, ambientEnabled: next }));
   };
 
   const toggleFullscreen = () => {
@@ -109,15 +133,18 @@ export default function App() {
     soundEngine.playSkillUp();
     const fresh = createFreshProfile({ username, avatarId });
     fresh.soundEnabled = soundEnabled;
+    fresh.ambientEnabled = ambientEnabled;
     saveProfile(fresh);
     setProfile(fresh);
     setCurrentNodeId('plaza');
     setWalkerPos(PATH_NODES.plaza);
     setShowProfileSetup(false);
-    setActiveZoneId(null);
+    setSelectedBuilding(null);
+    setActiveGameId(null);
+    setShowChampionship(false);
     setActiveOverlay(null);
     setScreen('campus');
-    pushToast(`Welcome, ${fresh.username}!`, 'Explore all 5 campus zones to unlock the Capstone Spire.');
+    pushToast(`Welcome, ${fresh.username}!`, 'Complete the 6 Core Games to unlock Championship Arena.');
   };
 
   const handleContinueJourney = () => {
@@ -134,15 +161,25 @@ export default function App() {
     setIsWalking(false);
   };
 
-  const handleSelectBuilding = useCallback(
-    (zone) => {
-      if (!profile || activeZoneId || activeOverlay) return;
+  const openBuildingDestination = useCallback((b) => {
+    if (b.isChampionship) {
+      setShowChampionship(true);
+    } else if (b.gameIds.length === 1) {
+      setActiveGameId(b.gameIds[0]);
+    } else {
+      setSelectedBuilding(b);
+    }
+  }, []);
 
-      if (zone.id === 'final-challenge' && !capstoneUnlocked) {
+  const handleSelectBuilding = useCallback(
+    (b) => {
+      if (!profile || activeGameId || selectedBuilding || showChampionship || activeOverlay) return;
+
+      if (b.isChampionship && !championshipUnlocked) {
         soundEngine.playIncorrect();
         pushToast(
-          'Capstone Spire Locked',
-          `Complete ${5 - profile.completedZones.length} more zone(s) to unlock the Ultimate Challenge.`,
+          'Championship Arena Locked',
+          `Complete ${CORE_GAME_IDS.length - coreClearedCount} more core game(s) to enter.`,
           '#8D5B20'
         );
         return;
@@ -151,9 +188,9 @@ export default function App() {
       soundEngine.playClick();
       cancelWalk();
 
-      const targetNode = zone.nodeId;
+      const targetNode = b.nodeId;
       if (currentNodeId === targetNode) {
-        setActiveZoneId(zone.id);
+        openBuildingDestination(b);
         return;
       }
 
@@ -161,12 +198,12 @@ export default function App() {
       if (route.length <= 1) {
         setCurrentNodeId(targetNode);
         setWalkerPos(PATH_NODES[targetNode]);
-        setActiveZoneId(zone.id);
+        openBuildingDestination(b);
         return;
       }
 
       setIsWalking(true);
-      const stepDelay = 270;
+      const stepDelay = 240;
 
       route.slice(1).forEach((nodeId, idx) => {
         const timer = setTimeout(() => {
@@ -182,34 +219,43 @@ export default function App() {
           if (idx === route.length - 2) {
             const arriveTimer = setTimeout(() => {
               setIsWalking(false);
-              setActiveZoneId(zone.id);
-            }, 280);
+              openBuildingDestination(b);
+            }, 250);
             walkTimerRef.current.push(arriveTimer);
           }
         }, idx * stepDelay);
         walkTimerRef.current.push(timer);
       });
     },
-    [profile, activeZoneId, activeOverlay, capstoneUnlocked, currentNodeId, pushToast]
+    [
+      profile,
+      activeGameId,
+      selectedBuilding,
+      showChampionship,
+      activeOverlay,
+      championshipUnlocked,
+      coreClearedCount,
+      currentNodeId,
+      pushToast,
+      openBuildingDestination,
+    ]
   );
 
-  // Keyboard shortcuts on Campus view
+  // Global keyboard shortcuts on campus
   useEffect(() => {
     if (screen !== 'campus') return;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         if (activeOverlay) setActiveOverlay(null);
-        else if (activeZoneId) setActiveZoneId(null);
-        else setActiveOverlay('pause');
+        else if (selectedBuilding) setSelectedBuilding(null);
+        else if (!activeGameId && !showChampionship) setActiveOverlay('pause');
         return;
       }
-      if (activeZoneId || activeOverlay) return;
+      if (activeGameId || selectedBuilding || showChampionship || activeOverlay) return;
 
-      if (['1', '2', '3', '4', '5'].includes(e.key)) {
-        const zone = CAMPUS_ZONES[Number(e.key) - 1];
-        if (zone) handleSelectBuilding(zone);
-      } else if (e.key === '6') {
-        handleSelectBuilding(CAPSTONE_ZONE);
+      if (['1', '2', '3', '4', '5', '6', '7'].includes(e.key)) {
+        const b = CAMPUS_BUILDINGS[Number(e.key) - 1];
+        if (b) handleSelectBuilding(b);
       } else if (e.key.toLowerCase() === 'f') {
         setActiveOverlay('fusion');
       } else if (e.key.toLowerCase() === 'm') {
@@ -220,29 +266,29 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  // Centralized anti-exploit reward & progression handler
-  const handleCompleteZone = ({
-    zoneId,
+  // Anti-duplicate reward & progression handler
+  const handleCompleteGame = ({
+    gameId,
     skillId,
     skillPoints,
     xp,
     coins,
-    clearedChallengeIds = [],
+    score,
+    won,
+    isQuizBattle = false,
     achievementIds = [],
-    battleScore = null,
   }) => {
     if (!profile) return;
 
-    const alreadyCompletedZone = profile.completedZones.includes(zoneId);
-    const newChallengeIds = clearedChallengeIds.filter(
-      (id) => !profile.completedChallenges.includes(id)
-    );
+    const alreadyCompleted = profile.completedGames.includes(gameId);
+    const prevBest = profile.bestScores[gameId] || 0;
+    const newPersonalBest = score > prevBest;
 
-    // Prevent repeated reward exploitation: full payout on first zone clear or newly cleared challenge IDs; small practice XP on repeats
-    const rewardRatio = !alreadyCompletedZone || newChallengeIds.length > 0 ? 1 : 0.15;
-    const gainedXp = Math.max(10, Math.round(xp * fusionBonuses.xpMultiplier * rewardRatio));
-    const gainedCoins = alreadyCompletedZone && newChallengeIds.length === 0 ? 5 : Math.round(coins * rewardRatio);
-    const gainedSkillPts = alreadyCompletedZone && newChallengeIds.length === 0 ? 2 : skillPoints;
+    // Prevent duplicate full rewards on repeated completions of already-cleared games
+    const rewardFactor = !alreadyCompleted && won ? 1 : !alreadyCompleted ? 0.6 : newPersonalBest ? 0.35 : 0.15;
+    const gainedXp = Math.max(10, Math.round(xp * fusionBonuses.xpMultiplier * rewardFactor));
+    const gainedCoins = Math.max(5, Math.round(coins * rewardFactor));
+    const gainedSkillPts = alreadyCompleted ? 2 : skillPoints;
 
     const oldXpLevel = getXpLevel(profile.xp).level;
     const oldSkillLv = getSkillLevel(profile.skills[skillId] || 0);
@@ -251,120 +297,109 @@ export default function App() {
       ...profile.skills,
       [skillId]: (profile.skills[skillId] || 0) + gainedSkillPts,
     };
-    const nextFusion = getSkillFusionBonuses(nextSkills);
+
+    const nextCompleted = won && !alreadyCompleted
+      ? [...profile.completedGames, gameId]
+      : profile.completedGames;
+
+    const nextBestScores = {
+      ...profile.bestScores,
+      [gameId]: Math.max(prevBest, score),
+    };
 
     const candidateAchievements = new Set([...profile.achievements, ...achievementIds]);
-    if (nextFusion.unlockedCount >= 3) {
-      candidateAchievements.add('synergy-weaver');
+    if (CORE_GAME_IDS.every((id) => nextCompleted.includes(id))) {
+      candidateAchievements.add('core-six');
+    }
+    if (nextCompleted.length >= 10) {
+      candidateAchievements.add('all-ten');
     }
 
-    const newlyUnlockedAch = [...candidateAchievements].filter(
+    const newlyUnlocked = [...candidateAchievements].filter(
       (id) => !profile.achievements.includes(id)
     );
-
-    const nextZones = alreadyCompletedZone
-      ? profile.completedZones
-      : [...profile.completedZones, zoneId];
 
     const nextProfile = {
       ...profile,
       xp: profile.xp + gainedXp,
       coins: profile.coins + gainedCoins,
       skills: nextSkills,
-      completedZones: nextZones,
-      completedChallenges: Array.from(new Set([...profile.completedChallenges, ...newChallengeIds])),
+      completedGames: nextCompleted,
+      bestScores: nextBestScores,
       achievements: [...candidateAchievements],
-      bestBattleScore:
-        battleScore !== null ? Math.max(profile.bestBattleScore || 0, battleScore) : profile.bestBattleScore,
     };
 
     saveProfile(nextProfile);
     setProfile(nextProfile);
-    setActiveZoneId(null);
+    setActiveGameId(null);
 
-    if (battleScore !== null) {
-      const updatedBoard = recordLeaderboardRun({
+    if (isQuizBattle) {
+      const updated = recordLeaderboardRun({
         username: nextProfile.username,
         avatarId: nextProfile.avatarId,
-        score: battleScore,
+        score,
         mode: 'Knowledge Battle',
-        xp: nextProfile.xp,
       });
-      setLeaderboard(updatedBoard);
+      setLeaderboard(updated);
     }
 
     soundEngine.playCoin();
     pushToast(
       `+${gainedXp} XP · +${gainedCoins} Coins`,
-      rewardRatio < 1 ? 'Practice run bonus applied (zone already cleared).' : `+${gainedSkillPts} skill points earned!`,
+      alreadyCompleted
+        ? `Replay complete${newPersonalBest ? ' (New Personal Best!)' : ''}.`
+        : `+${gainedSkillPts} skill points earned!`,
       '#527D69'
     );
 
     const newXpLevel = getXpLevel(nextProfile.xp).level;
     if (newXpLevel > oldXpLevel) {
       soundEngine.playSkillUp();
-      pushToast(`Level Up! Level ${newXpLevel}`, 'Your campus standing has grown.', '#2E648F');
+      pushToast(`Level Up! Level ${newXpLevel}`, 'Your campus rank increased.', '#2E648F');
     }
 
     const newSkillLv = getSkillLevel(nextSkills[skillId]);
     if (newSkillLv > oldSkillLv) {
       soundEngine.playSkillUp();
-      pushToast('Skill Fusion Upgraded!', `Level ${newSkillLv} bonus is now active across campus.`, '#5C569E');
+      pushToast('Skill Fusion Upgraded!', `Level ${newSkillLv} ability unlocked.`, '#5C569E');
     }
 
-    if (newlyUnlockedAch.length > 0) {
+    if (newlyUnlocked.length > 0) {
       soundEngine.playAchievement();
-      newlyUnlockedAch.forEach((achId) => {
-        const ach = ACHIEVEMENTS.find((a) => a.id === achId);
-        if (ach) {
-          pushToast(`Achievement: ${ach.title}`, ach.description, '#8D5B20');
-        }
+      newlyUnlocked.forEach((id) => {
+        const ach = ACHIEVEMENTS.find((a) => a.id === id);
+        if (ach) pushToast(`Achievement: ${ach.title}`, ach.description, '#8D5B20');
       });
-    }
-
-    if (!alreadyCompletedZone && nextZones.length === 5) {
-      pushToast('Capstone Spire Unlocked!', 'All 5 zones cleared—visit the central spire!', '#3D6251');
     }
   };
 
-  const handleCompleteFinale = ({ ending, finalScore }) => {
+  const handleCompleteChampionship = ({ total, title }) => {
     if (!profile) return;
-    const alreadyDone = profile.finalChallengeCompleted;
-    const bonusXp = alreadyDone ? 25 : 150;
-    const bonusCoins = alreadyDone ? 15 : 120;
+    const firstTime = !profile.championshipTitle;
+    const bonusXp = firstTime ? 180 : 35;
+    const bonusCoins = firstTime ? 150 : 25;
 
-    const nextAchievements = Array.from(new Set([...profile.achievements, 'campus-laureate']));
+    const nextAchievements = Array.from(new Set([...profile.achievements, 'championship-cleared']));
     const nextProfile = {
       ...profile,
       xp: profile.xp + bonusXp,
       coins: profile.coins + bonusCoins,
       achievements: nextAchievements,
-      finalChallengeCompleted: true,
-      lastEnding: ending.title,
+      championshipTitle: title,
+      championshipBest: Math.max(profile.championshipBest || 0, total),
     };
 
     saveProfile(nextProfile);
     setProfile(nextProfile);
 
-    const updatedBoard = recordLeaderboardRun({
+    const updated = recordLeaderboardRun({
       username: nextProfile.username,
       avatarId: nextProfile.avatarId,
-      score: finalScore,
-      mode: 'Final Challenge',
-      endingTitle: ending.title,
-      xp: nextProfile.xp,
+      score: total,
+      mode: 'Campus Championship',
+      title,
     });
-    setLeaderboard(updatedBoard);
-  };
-
-  const handleReplayCampus = () => {
-    soundEngine.playClick();
-    clearProfile();
-    setProfile(null);
-    setActiveZoneId(null);
-    setActiveOverlay(null);
-    setScreen('menu');
-    setShowProfileSetup(true);
+    setLeaderboard(updated);
   };
 
   return (
@@ -386,6 +421,10 @@ export default function App() {
             soundEngine.playClick();
             setActiveOverlay('leaderboard');
           }}
+          onOpenSettings={() => {
+            soundEngine.playClick();
+            setActiveOverlay('settings');
+          }}
           onToggleSound={toggleSound}
           onToggleFullscreen={toggleFullscreen}
         />
@@ -395,6 +434,7 @@ export default function App() {
         <>
           <Hud
             profile={profile}
+            coreClearedCount={coreClearedCount}
             soundEnabled={soundEnabled}
             onToggleSound={toggleSound}
             onOpenSkillFusion={() => {
@@ -404,6 +444,10 @@ export default function App() {
             onOpenLeaderboard={() => {
               soundEngine.playClick();
               setActiveOverlay('leaderboard');
+            }}
+            onOpenSettings={() => {
+              soundEngine.playClick();
+              setActiveOverlay('settings');
             }}
             onOpenPause={() => {
               soundEngine.playClick();
@@ -418,95 +462,112 @@ export default function App() {
             walkerPos={walkerPos}
             isWalking={isWalking}
             facingLeft={facingLeft}
-            completedZones={profile.completedZones}
-            capstoneUnlocked={capstoneUnlocked}
-            selectedZoneId={activeZoneId}
+            completedGames={profile.completedGames}
+            coreClearedCount={coreClearedCount}
+            championshipUnlocked={championshipUnlocked}
             onSelectBuilding={handleSelectBuilding}
+            onOpenSkillFusion={() => {
+              soundEngine.playClick();
+              setActiveOverlay('fusion');
+            }}
           />
         </>
       )}
 
-      {/* Active Mini-Game Overlays */}
-      {activeZoneId === 'brain-arena' && profile && (
-        <BrainArenaGame
-          fusionBonuses={fusionBonuses}
-          completedChallenges={profile.completedChallenges}
-          onFinishZone={handleCompleteZone}
-          onClose={() => setActiveZoneId(null)}
+      {/* Building Multi-Game Selector */}
+      {selectedBuilding && profile && (
+        <ZoneSelectorModal
+          building={selectedBuilding}
+          profile={profile}
+          onSelectGame={(gameId) => {
+            soundEngine.playClick();
+            setSelectedBuilding(null);
+            setActiveGameId(gameId);
+          }}
+          onClose={() => setSelectedBuilding(null)}
         />
       )}
 
-      {activeZoneId === 'career-quest' && profile && (
-        <CareerQuestGame
-          fusionBonuses={fusionBonuses}
-          completedChallenges={profile.completedChallenges}
-          onFinishZone={handleCompleteZone}
-          onClose={() => setActiveZoneId(null)}
-        />
+      {/* All 10 Playable Games */}
+      {activeGameId === 'memory-matrix' && profile && (
+        <MemoryMatrixGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'circuit-master' && profile && (
+        <CircuitMasterGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'number-fusion' && profile && (
+        <NumberFusionGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'deadline-dash' && profile && (
+        <DeadlineDashGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'tower-builder' && profile && (
+        <TowerBuilderGame onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'campus-escape' && profile && (
+        <CampusEscapeGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'shape-architect' && profile && (
+        <ShapeArchitectGame fusionBonuses={fusionBonuses} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'route-genius' && profile && (
+        <RouteGeniusGame onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'money-master' && profile && (
+        <MoneyMasterGame onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
+      )}
+      {activeGameId === 'knowledge-battle' && profile && (
+        <KnowledgeBattleGame username={profile.username} onComplete={handleCompleteGame} onExit={() => setActiveGameId(null)} />
       )}
 
-      {activeZoneId === 'knowledge-battle' && profile && (
-        <KnowledgeBattleGame
-          username={profile.username}
-          fusionBonuses={fusionBonuses}
-          onFinishBattle={handleCompleteZone}
-          onClose={() => setActiveZoneId(null)}
-        />
-      )}
-
-      {activeZoneId === 'money-master' && profile && (
-        <MoneyMasterGame
-          fusionBonuses={fusionBonuses}
-          completedChallenges={profile.completedChallenges}
-          onFinishZone={handleCompleteZone}
-          onClose={() => setActiveZoneId(null)}
-        />
-      )}
-
-      {activeZoneId === 'campus-survival' && profile && (
-        <CampusSurvivalGame
-          fusionBonuses={fusionBonuses}
-          onFinishZone={handleCompleteZone}
-          onClose={() => setActiveZoneId(null)}
-        />
-      )}
-
-      {activeZoneId === 'final-challenge' && profile && (
-        <FinalChallengeModal
+      {/* Championship Arena Finale */}
+      {showChampionship && profile && (
+        <ChampionshipModal
           profile={profile}
           fusionBonuses={fusionBonuses}
-          onCompleteFinale={handleCompleteFinale}
-          onReplayCampus={handleReplayCampus}
-          onClose={() => setActiveZoneId(null)}
+          onCompleteChampionship={handleCompleteChampionship}
+          onReplay={() => {
+            setShowChampionship(false);
+            setTimeout(() => setShowChampionship(true), 20);
+          }}
+          onClose={() => setShowChampionship(false)}
         />
       )}
 
       {/* Utility Modals */}
       {showProfileSetup && (
-        <ProfileSetupModal
-          onConfirm={handleCreateProfile}
-          onCancel={() => setShowProfileSetup(false)}
-        />
+        <ProfileSetupModal onConfirm={handleCreateProfile} onCancel={() => setShowProfileSetup(false)} />
       )}
-
       {activeOverlay === 'fusion' && profile && (
-        <SkillFusionModal
-          skills={profile.skills}
-          onClose={() => setActiveOverlay(null)}
-        />
+        <SkillFusionModal skills={profile.skills} onClose={() => setActiveOverlay(null)} />
       )}
-
       {activeOverlay === 'leaderboard' && (
-        <LeaderboardModal
-          leaderboard={leaderboard}
-          onClose={() => setActiveOverlay(null)}
-        />
+        <LeaderboardModal leaderboard={leaderboard} profile={profile} onClose={() => setActiveOverlay(null)} />
       )}
-
       {activeOverlay === 'howto' && (
         <HowToPlayModal onClose={() => setActiveOverlay(null)} />
       )}
-
+      {activeOverlay === 'settings' && (
+        <SettingsModal
+          soundEnabled={soundEnabled}
+          ambientEnabled={ambientEnabled}
+          onToggleSound={toggleSound}
+          onToggleAmbient={toggleAmbient}
+          onToggleFullscreen={toggleFullscreen}
+          onResetProfile={
+            profile
+              ? () => {
+                  clearProfile();
+                  setProfile(null);
+                  setActiveOverlay(null);
+                  setScreen('menu');
+                  setShowProfileSetup(true);
+                }
+              : null
+          }
+          onClose={() => setActiveOverlay(null)}
+        />
+      )}
       {activeOverlay === 'pause' && profile && (
         <PauseModal
           profile={profile}

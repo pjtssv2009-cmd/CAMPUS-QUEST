@@ -42,7 +42,7 @@ export function PauseModal({
             <div>
               <h3 style={{ fontSize: '1.15rem' }}>{profile.username}</h3>
               <div style={{ fontSize: '0.86rem', color: '#4D5E58', marginTop: 2 }}>
-                Level {xpInfo.level} · {profile.xp} XP · {profile.coins} Coins · {profile.completedZones.length}/5 Zones
+                Level {xpInfo.level} · {profile.xp} XP · {profile.coins} Coins · {profile.completedGames.length}/10 Games
               </div>
             </div>
           </div>

@@ -1,21 +1,21 @@
 # CAMPUS QUEST — The Ultimate Student Challenge
 
-**Tagline:** *Your choices. Your skills. Your future.*
+**Tagline:** *Play. Think. Master. Conquer.*
 
-An interactive, light-mode isometric strategy-adventure browser game built with React, Vite, procedural SVG architecture, Web Audio API synthesis, and LocalStorage persistence.
+A complete, offline-ready, light-mode isometric 2.5D college adventure featuring **10 playable HTML5 arcade, puzzle, physics, and strategy games**, a **5-skill Skill Fusion system**, and a **3-stage Campus Championship Arena**.
 
 ---
 
-## Setup & Running Locally
+## Local Setup & Offline Build
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (typically `http://localhost:5173`).
+Open `http://localhost:5173/`.
 
-### Production Build
+### Production Build (Offline Ready)
 
 ```bash
 npm run build
@@ -24,31 +24,33 @@ npm run preview
 
 ---
 
-## Controls
+## Campus Locations & Implemented Games
 
-- **Mouse / Touch:** Click any of the five pastel campus buildings (or the central Capstone Spire once unlocked) to watch your student character walk along the garden pathways and enter the zone.
-- **Keyboard Shortcuts (Campus Exploration):**
-  - `1` — Brain Arena (Intelligence)
-  - `2` — Career Quest (Career Readiness)
-  - `3` — Knowledge Battle (Knowledge · 1v1 vs Simulated Rival)
-  - `4` — Money Master (Financial Literacy)
-  - `5` — Campus Survival (Life Skills · Future Echo)
-  - `6` — Ultimate Capstone Spire (Unlocks after all 5 zones are completed)
-  - `F` — Open Skill Fusion Constellation
-  - `M` — Toggle Procedural Audio
-  - `Esc` — Close active overlay or open Pause Menu
-  - `Tab` + `Enter` — Navigate buildings via keyboard focus
+| Campus Building | Games | Primary Skill | Controls |
+| :--- | :--- | :--- | :--- |
+| **Brain Arena (`1`)** | **Memory Matrix**, **Number Fusion** | Memory / Strategy | Mouse/Touch tiles · `Arrows`/`WASD`/Swipe |
+| **Innovation Lab (`2`)** | **Circuit Master**, **Shape Architect** | Logic / Creativity | Click to rotate · Drag & `R` to rotate |
+| **Strategy Zone (`3`)** | **Campus Escape**, **Route Genius** | Strategy / Memory | Click-slide or `Arrows` · `WASD`/`Arrows` |
+| **Sports Arena (`4`)** | **Deadline Dash**, **Tower Builder** | Reflexes / Creativity | `Space`/`Up`/Click Jump · `S` Slow-Mo · `Space`/Click Drop |
+| **Finance Hub (`5`)** | **Money Master** | Strategy | Marketplace basket click/remove |
+| **Knowledge Center (`6`)** | **Knowledge Battle** *(sole quiz game)* | Logic | 4-option click/tap · 15s per round |
+| **Central Garden (`F`)** | **Skill Fusion Matrix** | All 5 Skills | Inspect functional cross-game unlocks |
+| **Championship Arena (`7`)** | **3-Stage Championship** | Memory + Logic + Reflexes | Unlocks after clearing the 6 Core Games |
 
 ---
 
-## Gameplay Walkthrough
+## Skill Fusion System
 
-1. **Main Menu & Explorer Profile:** Choose **Start Journey**, enter a display name, and select one of three original illustrated student avatars (*Aria*, *Rohan*, or *Mira*). Progress automatically saves in `localStorage`.
-2. **Explore the Isometric Campus:** Guide your 3D-shaded student character across the warm sunlit courtyard to each of the five architectural pavilions:
-   - **Brain Arena:** Play interactive mind-games including a **Neural Matrix Recall Grid** (3×3 & 4×4), a live **Digital Logic Gate Circuit** (`AND` / `NOT`), a **4-Bit Binary Opcode Switchboard**, and timed **ML Batch & Gradient Math**.
-   - **Career Quest:** Hunt real **Python/ML Data Leakage & Binary Search bugs**, assemble a **leak-free ML Pipeline**, and navigate **BE/B.Tech technical interview trade-offs**.
-   - **Knowledge Battle:** Compete in a timed 6-round 1v1 showdown with combo streaks against **AURA-Sim** (a clearly labeled simulated local bot) across DSA, Machine Learning, Data Science metrics, DBMS/SQL, Operating Systems, Python, and Computer Networks.
-   - **Money Master:** Allocate a ₹5,000 student & Cloud GPU budget across five categories and stress-test your emergency buffer against a surprise Cloud GPU / NVMe hardware crash.
-   - **Campus Survival:** Navigate a BE/B.Tech/BCA hackathon & viva crunch day with **Future Echo** charges to preview deterministic consequences before committing.
-3. **Skill Fusion Matrix:** Open the circular Skill Fusion constellation (`F`) to inspect how skills earned in one building unlock functional advantages in others (extra timer seconds, academic hints, bonus interview retries, shock-expense discounts, and energy recovery).
-4. **Ultimate Capstone Spire:** After completing all 5 zones, enter the central spire to face a 4-stage finals week crisis where your Skill Fusion unlocks superior choices and leads to one of three endings (*The Balanced Achiever*, *The Academic Specialist*, or *The Developing Explorer*).
+- **Memory:** Grants Sequence Preview replays in *Memory Matrix*.
+- **Logic:** Grants Circuit Hints in *Circuit Master*.
+- **Strategy:** Grants Undo Move in *Campus Escape* and *Number Fusion*.
+- **Creativity:** Grants Shape Placement Hints in *Shape Architect*.
+- **Reflexes:** Grants temporary Slow-Motion (`S` key or button) in *Deadline Dash*.
+
+---
+
+## Concise Competition Presentation Script
+
+> “**CAMPUS QUEST** reimagines college skill-building as a genuine, Monument Valley–inspired isometric arcade adventure—not a static quiz portal. Players explore eight sunlit campus landmarks to play ten distinct HTML5 games: real-time Canvas physics in *Deadline Dash* and *Tower Builder*, deterministic BFS circuits in *Circuit Master*, sliding vehicles in *Campus Escape*, tangram assembly in *Shape Architect*, 2048-style *Number Fusion*, *Route Genius* mazes, *Memory Matrix*, a ₹5,000 *Money Master* shopping simulation, and *Knowledge Battle*—our sole 1v1 quiz duel against simulated bot AURA-Sim.
+>
+> Our core mechanic, **Skill Fusion**, links every game together: skills earned in one building unlock functional abilities like Slow-Motion, Circuit Hints, and Undo Moves inside other games, culminating in a 3-stage **Campus Championship**.”

@@ -18,32 +18,32 @@ export function HowToPlayModal({ onClose }) {
           </button>
         </div>
 
-        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ padding: '14px 16px', borderRadius: 14, backgroundColor: '#F5F4EF' }}>
-            <h4 style={{ marginBottom: 4 }}>1. Explore the Isometric Campus</h4>
+            <h4 style={{ marginBottom: 4 }}>1. Explore the Campus Map</h4>
             <p style={{ fontSize: '0.9rem', color: '#4D5E58' }}>
-              Click any of the five pastel pavilions (or press keys <strong>1–5</strong>) to guide your student along the garden paths and launch each zone’s mini-game.
+              Click any building (or press keys <strong>1–6</strong>) to walk your student avatar along the stone paths and launch its interactive games. Click the <strong>Central Garden</strong> (or press <strong>F</strong>) to inspect Skill Fusion.
             </p>
           </div>
 
           <div style={{ padding: '14px 16px', borderRadius: 14, backgroundColor: '#F1F0FA' }}>
-            <h4 style={{ marginBottom: 4 }}>2. Master Skill Fusion</h4>
+            <h4 style={{ marginBottom: 4 }}>2. Master 10 Distinct Games</h4>
             <p style={{ fontSize: '0.9rem', color: '#4D5E58' }}>
-              Skills you develop in one building directly unlock functional bonuses elsewhere—such as extra quiz time, hints, interview retries, expense reductions, and energy recovery.
+              Play 9 pure skill-based arcade, puzzle, physics, and strategy games (Memory Matrix, Circuit Master, Campus Escape, Shape Architect, Deadline Dash, Tower Builder, Route Genius, Number Fusion, Money Master) plus Knowledge Battle—the sole 1v1 quiz duel.
             </p>
           </div>
 
           <div style={{ padding: '14px 16px', borderRadius: 14, backgroundColor: '#EDF5FC' }}>
-            <h4 style={{ marginBottom: 4 }}>3. Preview Choices with Future Echo</h4>
+            <h4 style={{ marginBottom: 4 }}>3. Unlock Skill Fusion Abilities</h4>
             <p style={{ fontSize: '0.9rem', color: '#4D5E58' }}>
-              Inside Campus Survival, spend one of your 3 Future Echo charges to preview deterministic effects on Time, Energy, XP, and Opportunities before committing.
+              Earning Memory, Logic, Strategy, Creativity, and Reflexes unlocks real functional advantages—Sequence Replays, Circuit Hints, Puzzle Undos, Shape Placement Hints, and Slow-Motion Focus.
             </p>
           </div>
 
           <div style={{ padding: '14px 16px', borderRadius: 14, backgroundColor: '#ECF6EA' }}>
-            <h4 style={{ marginBottom: 4 }}>4. Unlock the Ultimate Capstone Spire</h4>
+            <h4 style={{ marginBottom: 4 }}>4. Conquer Championship Arena (Key 7)</h4>
             <p style={{ fontSize: '0.9rem', color: '#4D5E58' }}>
-              Complete all five zones to unlock the central Capstone Spire (Key <strong>6</strong>), where your Skill Fusion profile shapes your final ending.
+              Complete the 6 Core Games (Memory Matrix, Circuit Master, Deadline Dash, Tower Builder, Number Fusion, Knowledge Battle) to unlock the 3-stage Championship Gauntlet.
             </p>
           </div>
         </div>

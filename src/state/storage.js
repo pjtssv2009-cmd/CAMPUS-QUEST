@@ -1,66 +1,66 @@
-const PROFILE_KEY = 'campus_quest_profile_v1';
-const LEADERBOARD_KEY = 'campus_quest_leaderboard_v1';
+const PROFILE_KEY = 'campus_quest_profile_v2';
+const LEADERBOARD_KEY = 'campus_quest_leaderboard_v2';
 
 export const AVATAR_OPTIONS = [
   {
     id: 'aria',
     name: 'Aria',
-    role: 'AI & ML Researcher',
+    role: 'AI & Systems Lead',
     accent: '#527D69',
     coat: '#B9D8B4',
     hair: '#24342F',
     skin: '#F0C7A8',
-    motif: 'Tunes neural nets and transformer labs between classes.',
+    motif: 'Masters circuits, memory matrices, and clean architecture.',
   },
   {
     id: 'rohan',
     name: 'Rohan',
-    role: 'Systems & DSA Engineer',
+    role: 'Algorithm Strategist',
     accent: '#2E648F',
     coat: '#A8CBE8',
     hair: '#1E2A33',
     skin: '#D6A17E',
-    motif: 'Debugs OS kernels, graphs, and distributed APIs.',
+    motif: 'Excels at sliding puzzles, pathfinding, and speed runs.',
   },
   {
     id: 'mira',
     name: 'Mira',
-    role: 'Data & Cloud Architect',
+    role: 'Design & Finance Ace',
     accent: '#8D5B20',
     coat: '#E8B77C',
     hair: '#3F2B26',
     skin: '#E6B693',
-    motif: 'Designs ML data pipelines and GPU budget strategies.',
+    motif: 'Balances geometric design, tower drops, and smart budgets.',
   },
   {
     id: 'kabir',
     name: 'Kabir',
-    role: 'Robotics & Vision Lead',
+    role: 'Robotics & Vision',
     accent: '#5C569E',
     coat: '#B9B5E8',
     hair: '#1B2228',
     skin: '#C8926E',
-    motif: 'Builds autonomous bots and real-time OpenCV trackers.',
+    motif: 'Engineers hardware logic gates and spatial escape routes.',
   },
   {
     id: 'zoya',
     name: 'Zoya',
-    role: 'Cybersecurity & DevOps',
+    role: 'Cloud & Security',
     accent: '#8C4730',
     coat: '#D99A83',
     hair: '#2A1D1B',
     skin: '#E2B08C',
-    motif: 'Audits cloud clusters, auth tokens, and CI pipelines.',
+    motif: 'Keeps sprint reflexes sharp and resource plans resilient.',
   },
   {
     id: 'dev',
     name: 'Dev',
-    role: 'Full-Stack & Game Dev',
+    role: 'Arcade Architect',
     accent: '#3C6A44',
     coat: '#A6D4C2',
     hair: '#232C28',
     skin: '#D8A47F',
-    motif: 'Crafts interactive WebGL canvases and fast backends.',
+    motif: 'Loves high-score physics dashes and 2048 number fusions.',
   },
 ];
 
@@ -72,19 +72,19 @@ export function createFreshProfile({ username, avatarId }) {
     xp: 0,
     coins: 150,
     skills: {
-      intelligence: 0,
-      career: 0,
-      knowledge: 0,
-      finance: 0,
-      life: 0,
+      memory: 0,
+      logic: 0,
+      strategy: 0,
+      creativity: 0,
+      reflexes: 0,
     },
-    completedZones: [],
-    completedChallenges: [],
+    completedGames: [], // array of gameIds
+    bestScores: {}, // { [gameId]: number }
     achievements: [],
-    bestBattleScore: 0,
-    finalChallengeCompleted: false,
-    lastEnding: null,
+    championshipTitle: null,
+    championshipBest: 0,
     soundEnabled: true,
+    ambientEnabled: true,
     createdAt: new Date().toISOString(),
   };
 }
@@ -105,7 +105,7 @@ export function saveProfile(profile) {
   try {
     window.localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
   } catch {
-    // Ignore storage quota errors
+    // Ignore quota errors
   }
 }
 
@@ -138,14 +138,12 @@ export function recordLeaderboardRun(entry) {
       avatarId: entry.avatarId,
       score: entry.score,
       mode: entry.mode,
-      endingTitle: entry.endingTitle || '',
-      xp: entry.xp || 0,
+      title: entry.title || '',
       recordedAt: new Date().toISOString(),
-      isLocalRun: true,
     },
   ]
     .sort((a, b) => b.score - a.score)
-    .slice(0, 15);
+    .slice(0, 20);
 
   try {
     window.localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(next));
