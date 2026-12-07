@@ -44,11 +44,11 @@ npm run preview
 ## Gameplay Walkthrough
 
 1. **Main Menu & Explorer Profile:** Choose **Start Journey**, enter a display name, and select one of three original illustrated student avatars (*Aria*, *Rohan*, or *Mira*). Progress automatically saves in `localStorage`.
-2. **Explore the Isometric Campus:** Guide your character across the warm sunlit courtyard to each of the five architectural pavilions:
-   - **Brain Arena:** Solve a multi-sensory prism memory sequence, pattern tessellation, logical deduction, and a timed math challenge.
-   - **Career Quest:** Navigate internship interviews, workplace triage, mentor communication, and an interactive code-block ordering puzzle.
-   - **Knowledge Battle:** Compete in a timed 6-round 1v1 quiz against **AURA-Sim** (a clearly labeled simulated local bot) across Computer Science, Science & Tech, General Knowledge, and Entrepreneurship.
-   - **Money Master:** Allocate a ₹5,000 student budget across five categories and test your emergency buffer against an unexpected mid-month expense.
-   - **Campus Survival:** Manage limited Time and Energy across a full college day, using **Future Echo** charges to preview deterministic consequences before committing.
+2. **Explore the Isometric Campus:** Guide your 3D-shaded student character across the warm sunlit courtyard to each of the five architectural pavilions:
+   - **Brain Arena:** Play interactive mind-games including a **Neural Matrix Recall Grid** (3×3 & 4×4), a live **Digital Logic Gate Circuit** (`AND` / `NOT`), a **4-Bit Binary Opcode Switchboard**, and timed **ML Batch & Gradient Math**.
+   - **Career Quest:** Hunt real **Python/ML Data Leakage & Binary Search bugs**, assemble a **leak-free ML Pipeline**, and navigate **BE/B.Tech technical interview trade-offs**.
+   - **Knowledge Battle:** Compete in a timed 6-round 1v1 showdown with combo streaks against **AURA-Sim** (a clearly labeled simulated local bot) across DSA, Machine Learning, Data Science metrics, DBMS/SQL, Operating Systems, Python, and Computer Networks.
+   - **Money Master:** Allocate a ₹5,000 student & Cloud GPU budget across five categories and stress-test your emergency buffer against a surprise Cloud GPU / NVMe hardware crash.
+   - **Campus Survival:** Navigate a BE/B.Tech/BCA hackathon & viva crunch day with **Future Echo** charges to preview deterministic consequences before committing.
 3. **Skill Fusion Matrix:** Open the circular Skill Fusion constellation (`F`) to inspect how skills earned in one building unlock functional advantages in others (extra timer seconds, academic hints, bonus interview retries, shock-expense discounts, and energy recovery).
 4. **Ultimate Capstone Spire:** After completing all 5 zones, enter the central spire to face a 4-stage finals week crisis where your Skill Fusion unlocks superior choices and leads to one of three endings (*The Balanced Achiever*, *The Academic Specialist*, or *The Developing Explorer*).

@@ -4,7 +4,7 @@ export const CAMPUS_ZONES = [
   {
     id: 'brain-arena',
     name: 'Brain Arena',
-    subtitle: 'Logic, Memory & Pattern Observatory',
+    subtitle: 'Neural Matrix, Logic Gates & Big-O Mind Games',
     skillId: 'intelligence',
     skillName: 'Intelligence',
     accent: '#B9B5E8',
@@ -18,7 +18,7 @@ export const CAMPUS_ZONES = [
   {
     id: 'career-quest',
     name: 'Career Quest',
-    subtitle: 'Studio of Interviews & Code Architecture',
+    subtitle: 'Bug Hunter, ML Pipelines & Tech Interviews',
     skillId: 'career',
     skillName: 'Career Readiness',
     accent: '#A8CBE8',
@@ -32,7 +32,7 @@ export const CAMPUS_ZONES = [
   {
     id: 'knowledge-battle',
     name: 'Knowledge Battle',
-    subtitle: 'Grand Amphitheater · 1v1 Rival Arena',
+    subtitle: 'CS, AI & Data Science 1v1 Arena',
     skillId: 'knowledge',
     skillName: 'Knowledge',
     accent: '#B9D8B4',
@@ -46,7 +46,7 @@ export const CAMPUS_ZONES = [
   {
     id: 'money-master',
     name: 'Money Master',
-    subtitle: 'Treasury Pavilion & Student Budget Lab',
+    subtitle: 'Cloud GPU & Student Budget Lab',
     skillId: 'finance',
     skillName: 'Financial Literacy',
     accent: '#E8B77C',
@@ -60,7 +60,7 @@ export const CAMPUS_ZONES = [
   {
     id: 'campus-survival',
     name: 'Campus Survival',
-    subtitle: 'Commons Hall · Day Strategy & Future Echo',
+    subtitle: 'Hackathon Crunch & Future Echo Sim',
     skillId: 'life',
     skillName: 'Life Skills',
     accent: '#D99A83',
@@ -76,7 +76,7 @@ export const CAMPUS_ZONES = [
 export const CAPSTONE_ZONE = {
   id: 'final-challenge',
   name: 'Ultimate Capstone Spire',
-  subtitle: 'The Ultimate Student Challenge',
+  subtitle: 'BE / B.Tech / BCA / AI Final Defense',
   accent: '#527D69',
   deepAccent: '#3D6251',
   softAccent: '#E8F0EC',
@@ -122,9 +122,6 @@ export const PATH_EDGES = {
   survival_door: ['se_path'],
 };
 
-/**
- * Breadth-first shortest path between two predefined walkable nodes.
- */
 export function findWalkPath(startNodeId, endNodeId) {
   if (!startNodeId || !endNodeId) return [];
   if (startNodeId === endNodeId) return [endNodeId];

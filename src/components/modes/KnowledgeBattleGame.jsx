@@ -13,9 +13,10 @@ export function KnowledgeBattleGame({
   const [qIndex, setQIndex] = useState(0);
   const [playerScore, setPlayerScore] = useState(0);
   const [rivalScore, setRivalScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [timeLeft, setTimeLeft] = useState(16 + fusionBonuses.extraTimeSeconds);
-  const [answered, setAnswered] = useState(null); // { selectedIdx, ok }
-  const [rivalStatus, setRivalStatus] = useState('Thinking...');
+  const [answered, setAnswered] = useState(null);
+  const [rivalStatus, setRivalStatus] = useState('AURA-Sim scanning...');
   const [hintsLeft, setHintsLeft] = useState(fusionBonuses.hintCharges);
   const [showHint, setShowHint] = useState(false);
   const [eliminatedOpt, setEliminatedOpt] = useState(null);
@@ -24,7 +25,6 @@ export function KnowledgeBattleGame({
 
   const current = deck[qIndex];
 
-  // Reset per question
   useEffect(() => {
     setTimeLeft(16 + fusionBonuses.extraTimeSeconds);
     setAnswered(null);
@@ -33,16 +33,15 @@ export function KnowledgeBattleGame({
     setRivalStatus('AURA-Sim analyzing...');
   }, [qIndex, fusionBonuses.extraTimeSeconds]);
 
-  // Simulated AI Rival deterministic-feeling local response timer
+  // Simulated AI Rival deterministic local pacing
   useEffect(() => {
     if (finished || answered) return;
-    const delayMs = 4500 + ((qIndex * 1300) % 3500);
+    const delayMs = 4200 + ((qIndex * 1400) % 3400);
     const t = setTimeout(() => {
-      // Deterministic pattern: rival gets 4 of 6 right, giving fair skill challenge
       const rivalCorrect = qIndex % 3 !== 1;
       if (rivalCorrect) {
         setRivalScore((s) => s + 100);
-        setRivalStatus('AURA-Sim locked in (+100)');
+        setRivalStatus('AURA-Sim locked (+100)');
       } else {
         setRivalStatus('AURA-Sim missed (+0)');
       }
@@ -50,11 +49,11 @@ export function KnowledgeBattleGame({
     return () => clearTimeout(t);
   }, [qIndex, finished, answered]);
 
-  // Countdown clock
   useEffect(() => {
     if (finished || answered) return;
     if (timeLeft <= 0) {
       soundEngine.playIncorrect();
+      setStreak(0);
       setAnswered({ selectedIdx: -1, ok: false });
       return;
     }
@@ -67,11 +66,15 @@ export function KnowledgeBattleGame({
     const ok = idx === current.correctIndex;
     if (ok) {
       soundEngine.playCorrect();
+      const nextStreak = streak + 1;
+      setStreak(nextStreak);
       const speedBonus = Math.min(40, timeLeft * 2);
-      setPlayerScore((s) => s + 100 + speedBonus);
+      const streakBonus = (nextStreak - 1) * 20;
+      setPlayerScore((s) => s + 100 + speedBonus + streakBonus);
       setClearedIds((ids) => [...ids, current.id]);
     } else {
       soundEngine.playIncorrect();
+      setStreak(0);
     }
     setAnswered({ selectedIdx: idx, ok });
   };
@@ -98,6 +101,8 @@ export function KnowledgeBattleGame({
   const skillEarned = 10 + Math.round(playerScore / 70);
   const xpEarned = 50 + Math.round(playerScore / 10);
   const coinsEarned = 40 + (playerWon ? 45 : 15);
+  const totalBattleBar = Math.max(100, playerScore + rivalScore);
+  const playerPct = Math.round((playerScore / totalBattleBar) * 100);
 
   if (finished) {
     return (
@@ -107,7 +112,7 @@ export function KnowledgeBattleGame({
             <div>
               <div className="zone-pill" style={{ backgroundColor: '#ECF6EA', color: '#3C6A44', marginBottom: 6 }}>
                 <Icon name="trophy" size={14} />
-                <span>1v1 Match Complete</span>
+                <span>CS & AI 1v1 Match Complete</span>
               </div>
               <h2>{playerWon ? 'Victory Over Simulated Rival!' : 'Close Match — Keep Training!'}</h2>
             </div>
@@ -144,7 +149,7 @@ export function KnowledgeBattleGame({
             </div>
 
             <div style={{ padding: 14, borderRadius: 14, backgroundColor: '#FCF4E8', textAlign: 'center', fontWeight: 700, color: '#8D5B20' }}>
-              +{skillEarned} Knowledge Pts · +{xpEarned} XP · +{coinsEarned} Coins (Recorded to Local Leaderboard)
+              +{skillEarned} Knowledge Pts · +{xpEarned} XP · +{coinsEarned} Coins (Saved to Local Leaderboard)
             </div>
           </div>
 
@@ -175,18 +180,32 @@ export function KnowledgeBattleGame({
   }
 
   return (
-    <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="Knowledge Battle 1v1">
+    <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="CS and AI Knowledge Battle">
       <div className="game-panel">
         <div className="panel-header">
           <div>
             <div className="zone-pill" style={{ backgroundColor: '#ECF6EA', color: '#3C6A44', marginBottom: 6 }}>
               <Icon name="knowledge" size={14} />
-              <span>Knowledge Battle · {current.topic} ({qIndex + 1}/{deck.length})</span>
+              <span>CS · AI · ML Showdown · {current.topic} ({qIndex + 1}/{deck.length})</span>
             </div>
             <h2>1v1 Arena vs Simulated Rival</h2>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {streak >= 2 && (
+              <span
+                style={{
+                  padding: '5px 11px',
+                  borderRadius: '999px',
+                  backgroundColor: '#FCF4E8',
+                  color: '#8D5B20',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                }}
+              >
+                {streak}× Streak
+              </span>
+            )}
             <div
               style={{
                 display: 'flex',
@@ -218,40 +237,43 @@ export function KnowledgeBattleGame({
         </div>
 
         <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Live Scoreboard Ribbon */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr auto 1fr',
-              gap: 12,
-              alignItems: 'center',
-              backgroundColor: '#F5F4EF',
-              padding: '12px 18px',
-              borderRadius: 16,
-            }}
-          >
-            <div>
-              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3C6A44' }}>{username} (You)</div>
-              <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#24342F' }}>{playerScore} pts</div>
-            </div>
-            <div
-              style={{
-                padding: '4px 12px',
-                borderRadius: '999px',
-                backgroundColor: '#FFFFFF',
-                fontSize: '0.76rem',
-                fontWeight: 800,
-                color: '#5A6B65',
-                border: '1px solid rgba(36,52,47,0.12)',
-              }}
-            >
-              VS · SIMULATED RIVAL
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5A6B65' }}>
-                AURA-Sim (Local Bot) · {rivalStatus}
+          {/* Live Score & Tug-of-War Meter */}
+          <div style={{ backgroundColor: '#F5F4EF', padding: '14px 18px', borderRadius: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'center', marginBottom: 10 }}>
+              <div>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3C6A44' }}>{username} (You)</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#24342F' }}>{playerScore} pts</div>
               </div>
-              <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#24342F' }}>{rivalScore} pts</div>
+              <div
+                style={{
+                  padding: '4px 12px',
+                  borderRadius: '999px',
+                  backgroundColor: '#FFFFFF',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  color: '#5A6B65',
+                  border: '1px solid rgba(36,52,47,0.12)',
+                }}
+              >
+                VS · SIMULATED RIVAL
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5A6B65' }}>
+                  AURA-Sim (Local Bot) · {rivalStatus}
+                </div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#24342F' }}>{rivalScore} pts</div>
+              </div>
+            </div>
+
+            <div style={{ height: 8, borderRadius: '999px', backgroundColor: '#D99A83', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${playerScore === 0 && rivalScore === 0 ? 50 : playerPct}%`,
+                  height: '100%',
+                  backgroundColor: '#527D69',
+                  transition: 'width 0.3s ease',
+                }}
+              />
             </div>
           </div>
 

@@ -4,27 +4,25 @@ import { Icon } from '../Icons';
 import { soundEngine } from '../../audio/soundEngine';
 
 function shuffleDeterministic(items) {
-  const arr = [...items];
-  // Rotate so initial order is visibly scrambled yet deterministic
-  if (arr.length >= 4) {
-    return [arr[2], arr[0], arr[3], arr[1]];
+  if (items.length >= 4) {
+    return [items[2], items[0], items[3], items[1]];
   }
-  return arr.reverse();
+  return [...items].reverse();
 }
 
 export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZone, onClose }) {
-  // Select 4 distinct categories: Interview, Workplace, Communication, Coding Sequence
+  // 4 distinct engineering stages: Bug Hunt 1 (ML Leakage), ML Pipeline Builder, Bug Hunt 2 (DSA), Interview Trade-off
   const stages = useMemo(() => {
-    const pick = (filterFn) => {
+    const pick = (idFallback, filterFn) => {
       const list = CAREER_QUEST_CHALLENGES.filter(filterFn);
-      return list.find((c) => !completedChallenges.includes(c.id)) || list[0];
+      return list.find((c) => !completedChallenges.includes(c.id)) || list[0] || CAREER_QUEST_CHALLENGES[idFallback];
     };
     return [
-      pick((c) => c.category === 'Interview Decision'),
-      pick((c) => c.category === 'Workplace Problem-Solving'),
-      pick((c) => c.category === 'Communication Challenge'),
-      pick((c) => c.type === 'code-order'),
-    ];
+      CAREER_QUEST_CHALLENGES.find((c) => c.id === 'cq-bug-1'),
+      pick(1, (c) => c.type === 'code-order'),
+      CAREER_QUEST_CHALLENGES.find((c) => c.id === 'cq-bug-2'),
+      pick(3, (c) => c.type === 'scenario'),
+    ].filter(Boolean);
   }, [completedChallenges]);
 
   const [stepIndex, setStepIndex] = useState(0);
@@ -33,6 +31,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
   const [feedback, setFeedback] = useState(null);
   const [retryLeft, setRetryLeft] = useState(fusionBonuses.careerRetryAvailable ? 1 : 0);
   const [retryPrompt, setRetryPrompt] = useState(false);
+  const [selectedBugLine, setSelectedBugLine] = useState(null);
   const [finished, setFinished] = useState(false);
 
   const current = stages[stepIndex];
@@ -40,7 +39,8 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
     current.type === 'code-order' ? shuffleDeterministic(current.blocks) : []
   );
 
-  const initCodeOrderFor = (stage) => {
+  const initStageState = (stage) => {
+    setSelectedBugLine(null);
     if (stage?.type === 'code-order') {
       setOrderedBlocks(shuffleDeterministic(stage.blocks));
     } else {
@@ -48,9 +48,28 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
     }
   };
 
+  const handleBugLineClick = (lineNum) => {
+    if (feedback) return;
+    setSelectedBugLine(lineNum);
+    if (lineNum === current.bugLineNum) {
+      soundEngine.playCorrect();
+      setPoints((p) => p + 2);
+      setClearedIds((ids) => [...ids, current.id]);
+      setFeedback({ ok: true, text: `Bug isolated on Line ${lineNum}! ${current.explanation}` });
+    } else {
+      if (retryLeft > 0 && !retryPrompt) {
+        soundEngine.playEcho();
+        setRetryLeft((r) => r - 1);
+        setRetryPrompt(true);
+        return;
+      }
+      soundEngine.playIncorrect();
+      setFeedback({ ok: false, text: `The bug was on Line ${current.bugLineNum}. ${current.explanation}` });
+    }
+  };
+
   const handleScenarioChoice = (opt, idx) => {
     if (feedback) return;
-
     if (idx !== current.bestIndex && retryLeft > 0 && !retryPrompt) {
       soundEngine.playEcho();
       setRetryLeft((r) => r - 1);
@@ -89,10 +108,10 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
       soundEngine.playCorrect();
       setPoints((p) => p + 2);
       setClearedIds((ids) => [...ids, current.id]);
-      setFeedback({ ok: true, text: `Pipeline verified! ${current.explanation}` });
+      setFeedback({ ok: true, text: `Leak-free ML pipeline verified! ${current.explanation}` });
     } else {
       soundEngine.playIncorrect();
-      setFeedback({ ok: false, text: `Execution order bug. ${current.explanation}` });
+      setFeedback({ ok: false, text: `Pipeline order issue. ${current.explanation}` });
     }
   };
 
@@ -105,7 +124,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
       setStepIndex((i) => i + 1);
       setFeedback(null);
       setRetryPrompt(false);
-      initCodeOrderFor(nextStage);
+      initStageState(nextStage);
     }
   };
 
@@ -123,14 +142,14 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
                 <Icon name="career" size={14} />
                 <span>Career Quest Complete</span>
               </div>
-              <h2>Studio Portfolio Evaluation</h2>
+              <h2>Engineering Studio Assessment</h2>
             </div>
           </div>
           <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
               <div style={{ padding: 16, borderRadius: 16, backgroundColor: '#EDF5FC', textAlign: 'center' }}>
                 <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#2E648F' }}>{points}/8</div>
-                <div style={{ fontSize: '0.82rem', color: '#4D5E58', fontWeight: 600 }}>Readiness Score</div>
+                <div style={{ fontSize: '0.82rem', color: '#4D5E58', fontWeight: 600 }}>Studio Score</div>
               </div>
               <div style={{ padding: 16, borderRadius: 16, backgroundColor: '#E8F0EC', textAlign: 'center' }}>
                 <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#3D6251' }}>+{skillEarned}</div>
@@ -142,7 +161,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
               </div>
             </div>
             <p style={{ fontSize: '0.94rem', color: '#4D5E58' }}>
-              Career Readiness unlocks a second-chance interview opportunity and executive pitching options in the Ultimate Challenge.
+              Career Readiness unlocks bonus interview retries and executive architectural options in the Ultimate Capstone Spire.
             </p>
           </div>
           <div className="panel-footer" style={{ justifyContent: 'flex-end' }}>
@@ -171,7 +190,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
   }
 
   return (
-    <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="Career Quest">
+    <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="Career Quest Engineering Studio">
       <div className="game-panel">
         <div className="panel-header">
           <div>
@@ -202,7 +221,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
         </div>
 
         <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <p style={{ fontSize: '1.05rem', fontWeight: 600, color: '#24342F' }}>{current.prompt}</p>
+          <p style={{ fontSize: '1.04rem', fontWeight: 600, color: '#24342F' }}>{current.prompt}</p>
 
           {retryPrompt && (
             <div
@@ -216,40 +235,69 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
                 fontSize: '0.9rem',
               }}
             >
-              Career Readiness Fusion Activated! The interviewer gives you a follow-up pause—reconsider your strongest response.
+              Career Readiness Fusion Activated! Take a second look before locking your answer.
             </div>
           )}
 
-          {current.type === 'scenario' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {current.options.map((opt, idx) => {
-                const isBest = feedback && idx === current.bestIndex;
+          {/* BUG HUNTER INTERACTIVE CODE INSPECTOR */}
+          {current.type === 'bug-hunt' && (
+            <div
+              style={{
+                borderRadius: 18,
+                backgroundColor: '#F5F4EF',
+                border: '1.5px solid rgba(36, 52, 47, 0.14)',
+                overflow: 'hidden',
+              }}
+            >
+              {current.lines.map((line) => {
+                const isBug = feedback && line.num === current.bugLineNum;
+                const isPicked = selectedBugLine === line.num;
                 return (
                   <button
-                    key={idx}
+                    key={line.num}
                     type="button"
                     disabled={Boolean(feedback)}
-                    onClick={() => handleScenarioChoice(opt, idx)}
+                    onClick={() => handleBugLineClick(line.num)}
                     style={{
+                      width: '100%',
                       textAlign: 'left',
-                      padding: '16px 18px',
-                      borderRadius: 16,
-                      backgroundColor: isBest ? '#ECF6EA' : '#FFFFFF',
-                      border: `1.5px solid ${isBest ? '#527D69' : 'rgba(36, 52, 47, 0.16)'}`,
-                      fontWeight: 600,
-                      fontSize: '0.95rem',
-                      lineHeight: 1.45,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      padding: '12px 16px',
+                      borderBottom: '1px solid rgba(36,52,47,0.08)',
+                      backgroundColor: isBug
+                        ? '#ECF6EA'
+                        : isPicked && !isBug && feedback
+                        ? '#FBF0EC'
+                        : isPicked
+                        ? '#EDF5FC'
+                        : 'transparent',
                     }}
                   >
-                    {opt.text}
+                    <span style={{ width: 22, fontWeight: 800, color: '#62736C', fontSize: '0.84rem' }}>
+                      {line.num}
+                    </span>
+                    <code
+                      style={{
+                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                        fontSize: '0.9rem',
+                        color: '#24342F',
+                      }}
+                    >
+                      {line.code}
+                    </code>
                   </button>
                 );
               })}
             </div>
-          ) : (
+          )}
+
+          {/* ML PIPELINE ARCHITECT */}
+          {current.type === 'code-order' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ fontSize: '0.84rem', color: '#4D5E58', fontWeight: 600 }}>
-                Use the Up / Down controls to sequence the code lines top-to-bottom:
+                Reorder the 4 ML pipeline stages from top to bottom:
               </div>
               {orderedBlocks.map((block, idx) => (
                 <div
@@ -282,7 +330,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
                     >
                       {idx + 1}
                     </span>
-                    <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.92rem', color: '#24342F' }}>
+                    <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.88rem', color: '#24342F' }}>
                       {block.code}
                     </code>
                   </div>
@@ -310,10 +358,38 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
               {!feedback && (
                 <div>
                   <button type="button" className="btn btn-primary" onClick={handleCheckCodeOrder}>
-                    Run Sequence Check
+                    Run Pipeline Check
                   </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* TECH INTERVIEW SCENARIO */}
+          {current.type === 'scenario' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {current.options.map((opt, idx) => {
+                const isBest = feedback && idx === current.bestIndex;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={Boolean(feedback)}
+                    onClick={() => handleScenarioChoice(opt, idx)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '16px 18px',
+                      borderRadius: 16,
+                      backgroundColor: isBest ? '#ECF6EA' : '#FFFFFF',
+                      border: `1.5px solid ${isBest ? '#527D69' : 'rgba(36, 52, 47, 0.16)'}`,
+                      fontWeight: 600,
+                      fontSize: '0.95rem',
+                    }}
+                  >
+                    {opt.text}
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -339,7 +415,7 @@ export function CareerQuestGame({ fusionBonuses, completedChallenges, onFinishZo
           </span>
           {feedback && (
             <button type="button" className="btn btn-primary" onClick={handleNext}>
-              <span>{stepIndex + 1 >= stages.length ? 'Finish Studio Evaluation' : 'Next Scenario'}</span>
+              <span>{stepIndex + 1 >= stages.length ? 'Finish Studio Evaluation' : 'Next Engineering Challenge'}</span>
               <Icon name="arrow-right" size={16} />
             </button>
           )}

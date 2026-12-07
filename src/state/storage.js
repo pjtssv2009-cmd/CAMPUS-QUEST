@@ -5,32 +5,32 @@ export const AVATAR_OPTIONS = [
   {
     id: 'aria',
     name: 'Aria',
-    role: 'Botanical Architect',
+    role: 'AI & ML Researcher',
     accent: '#527D69',
     coat: '#B9D8B4',
     hair: '#24342F',
     skin: '#F0C7A8',
-    motif: 'Sketches solar pavilions between classes.',
+    motif: 'Tunes neural nets and transformer labs between classes.',
   },
   {
     id: 'rohan',
     name: 'Rohan',
-    role: 'Systems Tinkerer',
+    role: 'Systems & DSA Engineer',
     accent: '#2E648F',
     coat: '#A8CBE8',
     hair: '#1E2A33',
     skin: '#D6A17E',
-    motif: 'Builds campus micro-tools and logic puzzles.',
+    motif: 'Debugs OS kernels, graphs, and distributed APIs.',
   },
   {
     id: 'mira',
     name: 'Mira',
-    role: 'Civic Strategist',
+    role: 'Data & Cloud Architect',
     accent: '#8C4730',
     coat: '#E8B77C',
     hair: '#3F2B26',
     skin: '#E6B693',
-    motif: 'Leads student hackathons and budget labs.',
+    motif: 'Designs ML data pipelines and GPU budget strategies.',
   },
 ];
 
@@ -49,7 +49,7 @@ export function createFreshProfile({ username, avatarId }) {
       life: 0,
     },
     completedZones: [],
-    completedChallenges: [], // Prevents infinite XP/coin farming on repeat clicks
+    completedChallenges: [],
     achievements: [],
     bestBattleScore: 0,
     finalChallengeCompleted: false,
@@ -75,7 +75,7 @@ export function saveProfile(profile) {
   try {
     window.localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
   } catch {
-    // Ignore quota errors gracefully
+    // Ignore storage quota errors
   }
 }
 
@@ -107,7 +107,7 @@ export function recordLeaderboardRun(entry) {
       username: entry.username,
       avatarId: entry.avatarId,
       score: entry.score,
-      mode: entry.mode, // 'Knowledge Battle' or 'Final Challenge'
+      mode: entry.mode,
       endingTitle: entry.endingTitle || '',
       xp: entry.xp || 0,
       recordedAt: new Date().toISOString(),

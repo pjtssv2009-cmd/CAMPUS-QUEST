@@ -6,11 +6,11 @@ import { soundEngine } from '../../audio/soundEngine';
 const TOTAL_BUDGET = 5000;
 
 const CATEGORIES = [
-  { id: 'food', label: 'Food & Meals', minRecommended: 1400, color: '#B9D8B4' },
-  { id: 'transport', label: 'Transportation', minRecommended: 500, color: '#A8CBE8' },
-  { id: 'education', label: 'Education & Supplies', minRecommended: 800, color: '#B9B5E8' },
-  { id: 'entertainment', label: 'Entertainment', minRecommended: 0, color: '#D99A83' },
-  { id: 'savings', label: 'Emergency Savings', minRecommended: 900, color: '#E8B77C' },
+  { id: 'food', label: 'Meals & Mess', minRecommended: 1400, color: '#B9D8B4' },
+  { id: 'transport', label: 'Commute & Transit', minRecommended: 500, color: '#A8CBE8' },
+  { id: 'education', label: 'Cloud GPU & Certifications', minRecommended: 900, color: '#B9B5E8' },
+  { id: 'entertainment', label: 'Gaming & Hangouts', minRecommended: 0, color: '#D99A83' },
+  { id: 'savings', label: 'Emergency Hardware Fund', minRecommended: 900, color: '#E8B77C' },
 ];
 
 export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZone, onClose }) {
@@ -22,8 +22,8 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
   const [alloc, setAlloc] = useState({
     food: 1500,
     transport: 600,
-    education: 900,
-    entertainment: 1000,
+    education: 1000,
+    entertainment: 900,
     savings: 1000,
   });
 
@@ -48,9 +48,9 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
     const remainingSavings = alloc.savings - netExpense;
 
     const essentialsMet =
-      alloc.food >= 1200 && alloc.transport >= 500 && alloc.education >= 700;
+      alloc.food >= 1200 && alloc.transport >= 500 && alloc.education >= 800;
     const savingsCovered = remainingSavings >= 0;
-    const balanced = essentialsMet && savingsCovered && alloc.entertainment <= 1400;
+    const balanced = essentialsMet && savingsCovered && alloc.entertainment <= 1300;
 
     if (balanced) {
       soundEngine.playCorrect();
@@ -77,15 +77,15 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
   const coinsEarned = outcome ? 35 + outcome.score * 18 : 35;
 
   return (
-    <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="Money Master Budget Lab">
+    <div className="overlay-backdrop" role="dialog" aria-modal="true" aria-label="Money Master Cloud & Student Budget Lab">
       <div className="game-panel">
         <div className="panel-header">
           <div>
             <div className="zone-pill" style={{ backgroundColor: '#FCF4E8', color: '#8D5B20', marginBottom: 6 }}>
               <Icon name="finance" size={14} />
-              <span>Money Master · Monthly Budget Simulator</span>
+              <span>Money Master · Cloud GPU & Student Budget Lab</span>
             </div>
-            <h2>Allocate Your ₹5,000 Student Budget</h2>
+            <h2>Allocate Your ₹5,000 Tech-Student Budget</h2>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -108,7 +108,6 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
         </div>
 
         <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Visual Stacked Allocation Bar */}
           <div
             style={{
               height: 16,
@@ -127,12 +126,10 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
                   backgroundColor: cat.color,
                   transition: 'width 0.2s ease',
                 }}
-                title={`${cat.label}: ₹${alloc[cat.id]}`}
               />
             ))}
           </div>
 
-          {/* Interactive Budget Sliders / Steppers */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
             {CATEGORIES.map((cat) => (
               <div
@@ -194,7 +191,7 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
                 color: '#8D5B20',
               }}
             >
-              Financial Literacy Fusion Active: Unexpected expenses are reduced by {Math.round(fusionBonuses.expenseDiscountRate * 100)}%!
+              Financial Literacy Fusion Active: Surprise GPU/hardware shocks reduced by {Math.round(fusionBonuses.expenseDiscountRate * 100)}%!
             </div>
           )}
 
@@ -219,7 +216,7 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
                 {outcome.discount > 0 ? ` − ₹${outcome.discount} (Skill Fusion Shield) = ₹${outcome.netExpense}` : ''} ·{' '}
                 {outcome.savingsCovered
                   ? `Covered cleanly! Remaining Emergency Buffer: ₹${outcome.remainingSavings}`
-                  : `Deficit of ₹${Math.abs(outcome.remainingSavings)}! Insufficient emergency savings.`}
+                  : `Deficit of ₹${Math.abs(outcome.remainingSavings)}! Insufficient emergency reserve.`}
               </div>
               <p style={{ fontSize: '0.86rem', color: '#3D6251', fontWeight: 600 }}>{event.lesson}</p>
             </div>
@@ -232,7 +229,7 @@ export function MoneyMasterGame({ fusionBonuses, completedChallenges, onFinishZo
           </span>
           {!outcome ? (
             <button type="button" className="btn btn-primary" disabled={unallocated !== 0} onClick={handleSimulate}>
-              Simulate Month & Test Resilience
+              Simulate Month & Stress-Test
             </button>
           ) : (
             <button

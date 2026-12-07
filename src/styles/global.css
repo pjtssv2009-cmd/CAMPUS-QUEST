@@ -81,19 +81,25 @@ input:focus-visible,
 .btn-primary {
   background-color: var(--primary);
   color: #FFFFFF;
-  box-shadow: 0 6px 18px rgba(82, 125, 105, 0.24);
+  box-shadow: 0 4px 0 var(--primary-dark), 0 8px 20px rgba(82, 125, 105, 0.24);
 }
 
 .btn-primary:hover:not(:disabled) {
   background-color: var(--primary-dark);
   transform: translateY(-1px);
+  box-shadow: 0 5px 0 #2D493C, 0 10px 24px rgba(82, 125, 105, 0.28);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--primary-dark);
 }
 
 .btn-secondary {
   background-color: var(--surface);
   color: var(--text-primary);
   border: 1.5px solid var(--border-strong);
-  box-shadow: var(--shadow-pill);
+  box-shadow: 0 3px 0 rgba(36, 52, 47, 0.12), var(--shadow-pill);
 }
 
 .btn-secondary:hover:not(:disabled) {
